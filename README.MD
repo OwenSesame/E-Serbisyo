@@ -1,26 +1,69 @@
-Project Title: E-Serbisyo: Barangay Fortune Document Request System
+# E-Serbisyo: Barangay Fortune Document Request System
 
-Tech Stack: React.js, Node.js, Express.js, MySQL.
+A full-stack web application for digitizing barangay document requests, resident verification, front-desk processing queues, official certificate printing, and administrative analytics.
 
-Features: Resident Portal, Staff Processing Queue, Admin Analytics Dashboard, Official Document Printing
+## Tech Stack
 
-setup:
+- **Frontend:** Vue 3, Vite, Tailwind CSS, Vue Router, Axios, Chart.js (`vue-chartjs`)
+- **Backend:** Node.js, Express 5, MySQL (`mysql2`), JWT Authentication, Bcrypt, Multer, Sharp, Nodemailer
+- **Testing:** Jest, Supertest
 
-server:
+## Key Features
+
+- **Role-Based Access Control (RBAC):** Dedicated portals and permissions for **Residents**, **Front Desk Staff**, and **Admins**.
+- **Resident Portal:** Account registration with ID upload, document request submission with appointment date selection, request status tracking, and password reset via email.
+- **Staff Processing Queue:** Dedicated Pending Review and Ready to Print/Release workflows, receipt generation, and printable official certificates.
+- **Admin Dashboard & Governance:** Analytics charts, resident account approvals, staff permission management, configurable document templates, system settings, and audit logs.
+- **Image Optimization & Security:** Uploaded IDs/requirements optimized with `sharp`, rate-limited endpoints, hashed passwords with `bcrypt`, and JWT-protected APIs.
+
+## Project Structure
+
+```text
+barangay-fortune-system/
+├── client-vue/      # Vue 3 + Vite frontend
+├── database/        # MySQL schema & seed dump (barangay_system.sql)
+└── server/          # Express REST API, middleware, uploads, and Jest tests
+```
+
+## Getting Started
+
+### 1. Database Setup
+
+1. Create a MySQL database named `barangay_system`.
+2. Import [`database/barangay_system.sql`](database/barangay_system.sql) into MySQL (e.g., via phpMyAdmin or the `mysql` CLI).
+
+### 2. Quick Setup (Windows)
+
+Run [`install_dependencies.bat`](install_dependencies.bat) to install both backend and frontend dependencies (and generate `server/.env` from `server/.env.example` if missing). Then configure `server/.env` with your MySQL credentials and `JWT_SECRET`, and run [`start.bat`](start.bat) to launch both servers.
+
+### 3. Manual Setup
+
+#### Backend Setup
+
+```bash
 cd server
-npm install 
-node server.js
+npm install
+cp .env.example .env
+```
 
-client:
-cd client
+Update `server/.env` with your MySQL credentials and `JWT_SECRET`, then start the server:
+
+```bash
+node server.js
+```
+
+To run backend unit/integration tests:
+
+```bash
+npm test
+```
+
+#### Frontend Setup
+
+```bash
+cd client-vue
 npm install
 npm run dev
+```
 
-kung gusto makita ang luma na code
-git checkout 192980d78600aa29858e0dd6a716cad61b1b5062
-
-pag babalik 
-git checkout main
-
-pag sa backend
-git checkout 67fc775e950adcf55da07e522b2a0c377ef73fbc
+The frontend runs on Vite's dev server (default `http://localhost:5173`) and connects to the Express API on `http://localhost:5000`.
