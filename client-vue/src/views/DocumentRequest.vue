@@ -3,7 +3,6 @@ import { ref, onMounted, computed } from 'vue'
 import { useRouter, onBeforeRouteLeave } from 'vue-router'
 import axios from 'axios'
 import ResidentSidebar from '../components/ResidentSidebar.vue'
-import ResidentBottomNav from '../components/ResidentBottomNav.vue'
 import { useToast } from '../composables/useToast'
 
 const router = useRouter()
@@ -43,13 +42,13 @@ onMounted(async () => {
 
   try {
     const [docsRes, datesRes] = await Promise.all([
-      axios.get('http://localhost:5000/api/requests/documents'),
-      axios.get('http://localhost:5000/api/requests/available-dates')
+      axios.get('/api/requests/documents'),
+      axios.get('/api/requests/available-dates')
     ])
     availableDocs.value = docsRes.data
     availableDates.value = datesRes.data
   } catch (err) {
-    console.error("Error fetching data:", err)
+    toast.error('Unable to load documents and appointment dates. Refresh to try again.')
   }
 })
 
@@ -111,14 +110,14 @@ const handleSubmit = async () => {
     }
   }
   
-  if (requirementFile.value) {
+  if (selectedDocRequiresAttachment.value && requirementFile.value) {
     formData.append('requirement_file', requirementFile.value)
   }
 
   isSubmitting.value = true
 
   try {
-    const response = await axios.post('http://localhost:5000/api/requests/submit', formData, {
+    const response = await axios.post('/api/requests/submit', formData, {
       headers: { 'Content-Type': 'multipart/form-data' }
     })
 
@@ -143,9 +142,9 @@ const handleSubmit = async () => {
 </script>
 
 <template>
-  <div class="flex flex-col md:flex-row min-h-screen bg-brand-gray font-sans pb-[65px] md:pb-0">
+  <div class="flex flex-col md:flex-row min-h-screen bg-brand-gray font-sans pb-[calc(75px+env(safe-area-inset-bottom))] md:pb-0">
     
-    <ResidentSidebar activeMenu="Request Document" />
+    <ResidentSidebar />
 
     <div class="flex-1 p-5 md:p-10 flex justify-center items-start w-full overflow-x-hidden overflow-y-auto">
       <div class="bg-white p-10 rounded-2xl shadow-sm border border-gray-200 w-full max-w-[600px] mt-5 mb-10">
@@ -194,7 +193,7 @@ const handleSubmit = async () => {
             <input 
               type="text" 
               placeholder="e.g., Employment, School Requirement, Travel" 
-              v-model="form.purpose" 
+              v-model="form.purpose" maxlength="255"
               required 
               class="w-full p-3 rounded-lg border border-gray-300 text-base outline-none focus:ring-2 focus:ring-brand-blue focus:bg-white transition-colors placeholder-gray-400"
             />
@@ -204,7 +203,7 @@ const handleSubmit = async () => {
             <label class="block mb-2 text-brand-blue font-bold text-sm">Upload Requirement (Valid ID, Cedula, etc.)</label>
             <input 
               type="file" 
-              accept="image/*,.pdf" 
+              accept=".jpg,.jpeg,.png,.pdf"
               @change="handleRequirementChange"
               required 
               class="w-full text-sm file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-brand-blue file:text-white hover:file:bg-brand-light-blue cursor-pointer"
@@ -226,12 +225,12 @@ const handleSubmit = async () => {
               <div v-if="form.requestForOthers" class="mt-4 space-y-4 bg-gray-50 p-4 rounded-lg border border-gray-200">
                 <div>
                   <label class="block text-sm font-semibold text-gray-700 mb-1">Full Name of Person</label>
-                  <input type="text" v-model="form.requestedForName" required placeholder="Enter the name of the person this is for" class="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand-blue outline-none bg-white" />
+                  <input type="text" v-model="form.requestedForName" maxlength="100" required placeholder="Enter the name of the person this is for" class="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand-blue outline-none bg-white" />
                 </div>
                 <div>
                   <label class="block text-sm font-semibold text-gray-700 mb-1">Proof of Authorization</label>
                   <p class="text-xs text-gray-500 mb-2">Please upload a valid ID of the person, a Birth Certificate, or an Authorization Letter proving your relationship.</p>
-                  <input type="file" @change="handleAuthorizationChange" required accept="image/*,.pdf" class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer" />
+                  <input type="file" @change="handleAuthorizationChange" required accept=".jpg,.jpeg,.png,.pdf" class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer" />
                 </div>
               </div>
             </div>
@@ -251,6 +250,6 @@ const handleSubmit = async () => {
       </div>
     </div>
 
-    <ResidentBottomNav />
+
   </div>
 </template>

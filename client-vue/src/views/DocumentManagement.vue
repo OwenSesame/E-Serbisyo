@@ -15,7 +15,7 @@ let interval = null
 
 const fetchDocuments = async () => {
   try {
-    const response = await axios.get('http://localhost:5000/api/admin/document-templates')
+    const response = await axios.get('/api/admin/document-templates')
     documents.value = response.data
   } catch (error) {
     console.error("Failed to fetch documents", error)
@@ -25,8 +25,8 @@ const fetchDocuments = async () => {
 const fetchCounts = async () => {
   try {
     const [requestsRes, residentsRes] = await Promise.all([
-      axios.get('http://localhost:5000/api/staff/pending-requests'),
-      axios.get('http://localhost:5000/api/admin/pending-residents')
+      axios.get('/api/staff/pending-requests'),
+      axios.get('/api/admin/pending-residents')
     ])
     const pending = requestsRes.data.filter(req => req.status === 'Pending').length
     const ready = requestsRes.data.filter(req => req.status === 'Ready to Print').length
@@ -49,7 +49,7 @@ onUnmounted(() => {
 
 const handleAddDocument = async () => {
   try {
-    await axios.post('http://localhost:5000/api/admin/document-templates', newDoc.value)
+    await axios.post('/api/admin/document-templates', newDoc.value)
     toast.success("New Document Successfully Added!")
     isModalOpen.value = false
     newDoc.value = { doc_name: '', base_fee: '', requires_attachment: 0 }
@@ -62,7 +62,7 @@ const handleAddDocument = async () => {
 const handleToggle = async (id, currentStatus) => {
   try {
     const newStatus = currentStatus === 1 ? 0 : 1
-    await axios.put(`http://localhost:5000/api/admin/document-templates/${id}/toggle`, { available: newStatus })
+    await axios.put(`/api/admin/document-templates/${id}/toggle`, { available: newStatus })
     fetchDocuments()
     toast.success(`Document ${newStatus === 1 ? 'Enabled' : 'Disabled'}`)
   } catch (error) {
@@ -73,7 +73,7 @@ const handleToggle = async (id, currentStatus) => {
 const handleToggleAttachment = async (id, currentStatus) => {
   try {
     const newStatus = currentStatus === 1 ? 0 : 1
-    await axios.put(`http://localhost:5000/api/admin/document-templates/${id}/toggle-attachment`, { requires_attachment: newStatus })
+    await axios.put(`/api/admin/document-templates/${id}/toggle-attachment`, { requires_attachment: newStatus })
     fetchDocuments()
     toast.success(`Attachment requirement updated`)
   } catch (error) {

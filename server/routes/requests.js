@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto';
+import { bookingDates } from '../utils/bookingDates.js';
+import { serializedTransaction } from '../utils/serializedTransaction.js';
 import express from 'express';
 import db from '../db.js'; // Adjust path if your db connection is elsewhere
 import multer from 'multer';
@@ -12,15 +15,15 @@ const router = express.Router();
 const storage = multer.diskStorage({
     destination: './uploads/',
     filename: (req, file, cb) => {
-        cb(null, 'req_' + Date.now() + path.extname(file.originalname));
+        cb(null, 'req_' + randomUUID() + path.extname(file.originalname));
     }
 });
 
 // SECURE FILE UPLOAD CONFIGURATION (Feature 2)
 const fileFilter = (req, file, cb) => {
-    const allowedTypes = /jpeg|jpg|png|pdf/; // Also allow PDF for document requirements
+    const allowedTypes = /^\.(jpe?g|png|pdf)$/; // Also allow PDF for document requirements
     const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
-    const mimetype = allowedTypes.test(file.mimetype);
+    const mimetype = ['image/jpeg', 'image/png', 'application/pdf'].includes(file.mimetype);
 
     if (mimetype && extname) {
         return cb(null, true);
@@ -35,256 +38,86 @@ const upload = multer({
     limits: { fileSize: 5 * 1024 * 1024 } // 5MB Limit
 });
 
-// Helper to get day name
-const getDayName = (dateStr) => {
-    const d = new Date(dateStr);
-    return d.toLocaleDateString('en-US', { weekday: 'long' });
-};
-
-// GET: Fetch available dates for appointment scheduling
-router.get('/available-dates', (req, res) => {
-    // 1. Fetch limits
-    db.query(`SELECT setting_value FROM system_settingstable WHERE setting_key = 'DEFAULT_DAILY_LIMIT'`, (err, limitResults) => {
-        if (err) return res.status(500).json({ error: "Database error" });
-        
-        let defaultLimit = 50;
-        if (limitResults.length > 0) {
-            defaultLimit = parseInt(limitResults[0].setting_value, 10);
-        }
-        
-        db.query(`SELECT specific_date, document_limit FROM Date_Specific_LimitsTable`, (dateErr, dateRes) => {
-            if (dateErr) return res.status(500).json({ error: "Database error" });
-            
-            const specificLimits = {};
-            dateRes.forEach(row => {
-                if (row.specific_date) {
-                    const dStr = new Date(row.specific_date).toLocaleDateString('en-CA');
-                    specificLimits[dStr] = row.document_limit;
-                }
-            });
-        
-        // 2. Fetch counts for the next 14 days (EXCLUDING Cancelled and Rejected)
-        const countSql = `
-            SELECT pick_up_date, COUNT(*) as booked 
-            FROM Document_RequestTable 
-            WHERE pick_up_date >= CURDATE() AND pick_up_date <= DATE_ADD(CURDATE(), INTERVAL 14 DAY)
-            AND status NOT IN ('Cancelled', 'Rejected')
-            GROUP BY pick_up_date
-        `;
-        
-        db.query(countSql, (countErr, countResults) => {
-            if (countErr) return res.status(500).json({ error: "Database error" });
-            
-            // Map the results for quick lookup
-            const bookedMap = {};
-            countResults.forEach(row => {
-                if (row.pick_up_date) {
-                    const dateStr = new Date(row.pick_up_date).toLocaleDateString('en-CA'); // YYYY-MM-DD local time
-                    bookedMap[dateStr] = row.booked;
-                }
-            });
-            
-            // Generate the next 14 days
-            const availableDates = [];
-            for (let i = 0; i < 14; i++) {
-                const d = new Date();
-                d.setDate(d.getDate() + i);
-                
-                // Skip Sundays (0) completely
-                if (d.getDay() === 0) continue; 
-
-                const dateStr = d.toLocaleDateString('en-CA'); // YYYY-MM-DD local time
-                const dayName = d.toLocaleDateString('en-US', { weekday: 'long' });
-                
-                const booked = bookedMap[dateStr] || 0;
-                
-                // Determine the limit for this specific day
-                let dayLimit = defaultLimit;
-                if (specificLimits[dateStr] !== undefined) {
-                    dayLimit = specificLimits[dateStr];
-                }
-                
-                // Full if limit > 0 AND booked >= limit, OR if limit is explicitly 0 (closed)
-                const isFull = (dayLimit > 0 && booked >= dayLimit) || dayLimit === 0;
-                
-                availableDates.push({
-                    date: dateStr,
-                    isFull: isFull,
-                    display: d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
-                });
-            }
-            
-            res.json(availableDates);
-        });
-        });
-    });
+router.get('/available-dates', async (req, res) => {
+    const dates = bookingDates();
+    const range = [dates[0].date, dates.at(-1).date];
+    const pool = db.promise();
+    const [[defaults], [overrides], [counts]] = await Promise.all([
+        pool.query("SELECT setting_value FROM system_settingstable WHERE setting_key = 'DEFAULT_DAILY_LIMIT'"),
+        pool.query("SELECT CAST(specific_date AS CHAR) AS day, document_limit FROM Date_Specific_LimitsTable WHERE specific_date BETWEEN ? AND ?", range),
+        pool.query("SELECT CAST(pick_up_date AS CHAR) AS day, COUNT(*) AS booked FROM Document_RequestTable WHERE pick_up_date BETWEEN ? AND ? AND status NOT IN ('Cancelled','Rejected') GROUP BY pick_up_date", range)
+    ]);
+    const limits = new Map(overrides.map(row => [row.day, row.document_limit]));
+    const booked = new Map(counts.map(row => [row.day, row.booked]));
+    res.json(dates.map(day => {
+        const limit = Number(limits.get(day.date) ?? defaults[0]?.setting_value ?? 50);
+        return { ...day, isFull: limit >= 0 && (booked.get(day.date) ?? 0) >= limit };
+    }));
 });
 
-const requestLocks = new Set(); // In-memory mutex for BR4 Anti-Spam
+function rejectBooking(message, status = 400) {
+    throw Object.assign(new Error(message), { status });
+}
 
-// POST: Submit a new document application WITH a requirement file and optionally authorization_proof
-router.post('/submit', verifyToken, requireRole(['Resident']), upload.fields([{ name: 'requirement_file', maxCount: 1 }, { name: 'authorization_proof', maxCount: 1 }]), async (req, res) => {
+router.post('/submit', verifyToken, requireRole(['Resident']), upload.fields([
+    { name: 'requirement_file', maxCount: 1 }, { name: 'authorization_proof', maxCount: 1 }
+]), async (req, res, next) => {
     const { doc_type_id, purpose, scheduled_date, requested_for_others, requested_for_name } = req.body;
-    const resident_id = req.user.id;
-    let requirement_file = (req.files && req.files['requirement_file']) ? req.files['requirement_file'][0].path.replace(/\\/g, '/') : null;
-    let authorization_proof = (req.files && req.files['authorization_proof']) ? req.files['authorization_proof'][0].path.replace(/\\/g, '/') : null;
-    
-    const isForOthers = requested_for_others === 'true' || requested_for_others === true || requested_for_others === 1 || requested_for_others === '1';
-    const trimmedRequestedForName = (isForOthers && requested_for_name) ? requested_for_name.trim() : null;
+    const resident = req.user.id;
+    const forOthers = [true, 'true', 1, '1'].includes(requested_for_others);
+    const name = forOthers && typeof requested_for_name === 'string' ? requested_for_name.trim() : null;
+    const files = new Set(Object.values(req.files || {}).flat().map(file => file.path));
+    let requirement = req.files?.requirement_file?.[0].path;
+    let proof = req.files?.authorization_proof?.[0].path;
 
-    if (isForOthers) {
-        if (!trimmedRequestedForName) {
-            return res.status(400).json({ error: "Please enter the full name of the person this document is for." });
-        }
-        if (!authorization_proof) {
-            return res.status(400).json({ error: "Please upload proof of authorization or relationship." });
-        }
-    }
+    try {
+        if (forOthers && !name) rejectBooking('Please enter the full name of the person this document is for.');
+        if (name?.length > 100) rejectBooking('Enter a name of up to 100 characters.');
+        if (forOthers && !proof) rejectBooking('Please upload proof of authorization or relationship.');
+        if (!forOthers && proof) rejectBooking('Authorization proof is only needed when applying for someone else.');
+        if (!Number.isSafeInteger(Number(doc_type_id)) || Number(doc_type_id) < 1 || typeof purpose !== 'string' || !purpose.trim() || purpose.length > 255)
+            rejectBooking('Select a document and enter a purpose of up to 255 characters.');
+        if (!bookingDates().some(day => day.date === scheduled_date)) rejectBooking('Choose an available appointment within the next 14 days.');
+        if (requirement) { requirement = await processIDPhoto(requirement); files.add(requirement); }
+        if (proof) { proof = await processIDPhoto(proof); files.add(proof); }
 
-    // FEATURE 14: Process the uploaded photo asynchronously
-    if (requirement_file) {
-        requirement_file = await processIDPhoto(requirement_file);
-    }
-    if (authorization_proof) {
-        authorization_proof = await processIDPhoto(authorization_proof);
-    }
-
-    // Mutex Lock Check (Prevents race conditions if Resident spams the submit button)
-    let lockKey = `${resident_id}_${doc_type_id}`;
-    if (isForOthers && trimmedRequestedForName) {
-        lockKey += `_${trimmedRequestedForName}`;
-    }
-
-    if (requestLocks.has(lockKey)) {
-        return res.status(429).json({ error: "Anti-Spam Alert: Your previous request is still processing. Please wait." });
-    }
-    requestLocks.add(lockKey); // Lock it!
-
-    const unlock = () => requestLocks.delete(lockKey); // Helper to unlock
-
-    // FEATURE 4: Anti-Spam Duplicate Prevention (Database verification)
-    let duplicateCheckSql = `
-        SELECT request_id FROM Document_RequestTable 
-        WHERE resident_id = ? AND doc_type_id = ? AND status IN ('Pending', 'Waiting for Printing', 'Ready for Pickup')
-    `;
-    let queryParams = [resident_id, doc_type_id];
-
-    if (isForOthers && trimmedRequestedForName) {
-        duplicateCheckSql += " AND requested_for_others = 1 AND requested_for_name = ?";
-        queryParams.push(trimmedRequestedForName);
-    } else {
-        duplicateCheckSql += " AND (requested_for_others = 0 OR requested_for_others IS NULL)";
-    }
-
-    db.query(duplicateCheckSql, queryParams, (dupErr, dupRes) => {
-        if (dupErr) {
-            unlock();
-            return res.status(500).json({ error: dupErr.message || "Database error during spam check." });
-        }
-        if (dupRes.length > 0) {
-            unlock();
-            return res.status(403).json({ error: "Anti-Spam Alert: You already have an active request for this document type in the queue!" });
-        }
-
-        if (!scheduled_date) {
-            unlock();
-            return res.status(400).json({ error: "Please select an appointment date." });
-        }
-
-    const requestedDateObj = new Date(scheduled_date);
-    if (requestedDateObj.getDay() === 0) {
-        unlock();
-        return res.status(403).json({ error: "The Barangay is closed on Sundays. Please select a valid date." });
-    }
-    const dayName = requestedDateObj.toLocaleDateString('en-US', { weekday: 'long' });
-
-    // --- Fetch names for the audit log ---
-    const fetchNamesSql = `
-        SELECT res.first_name, res.last_name, doc.doc_name 
-        FROM Resident_ProfileTable res, Document_TemplateTable doc 
-        WHERE res.resident_id = ? AND doc.doc_type_id = ?
-    `;
-    db.query(fetchNamesSql, [resident_id, doc_type_id], (err, nameRes) => {
-        if (err) {
-            unlock();
-            return res.status(500).json({ error: "Database error." });
-        }
-        
-        const residentName = nameRes.length > 0 ? `${nameRes[0].first_name} ${nameRes[0].last_name}` : 'Unknown Resident';
-        const documentName = nameRes.length > 0 ? nameRes[0].doc_name : 'Unknown Document';
-
-        // Fetch the limits
-        db.query(`SELECT setting_value FROM system_settingstable WHERE setting_key = 'DEFAULT_DAILY_LIMIT'`, (limitErr, limitRes) => {
-            if (limitErr) {
-                unlock();
-                return res.status(500).json({ error: "Database error." });
-            }
-            
-            let defaultLimit = 50;
-            if (limitRes.length > 0) {
-                defaultLimit = parseInt(limitRes[0].setting_value, 10);
-            }
-
-            db.query(`SELECT document_limit FROM Date_Specific_LimitsTable WHERE specific_date = ?`, [scheduled_date], (specErr, specRes) => {
-                if (specErr) {
-                    unlock();
-                    return res.status(500).json({ error: "Database error." });
-                }
-                
-                let dayLimit = defaultLimit;
-                if (specRes.length > 0) {
-                    dayLimit = specRes[0].document_limit;
-                }
-
-            // Count how many are already scheduled for this SPECIFIC date (EXCLUDING Cancelled and Rejected)
-            const countSql = `SELECT COUNT(*) as totalScheduled FROM Document_RequestTable WHERE pick_up_date = ? AND status NOT IN ('Cancelled', 'Rejected')`;
-            
-            db.query(countSql, [scheduled_date], (countErr, countResult) => {
-                if (countErr) {
-                    unlock();
-                    return res.status(500).json({ error: countErr.message || "Failed to generate queue number." });
-                }
-
-                const count = countResult.length > 0 ? Object.values(countResult[0])[0] : 0;
-                
-                // ENFORCE DAILY LIMIT
-                if (dayLimit > 0 && count >= dayLimit) {
-                    unlock();
-                    return res.status(403).json({ error: `The queue for ${dayName}s is currently limited to ${dayLimit} and is already full. Please select another date.` });
-                }
-
-                let queueNumber = parseInt(count) + 1;
-
-                // Save with the scheduled_date mapped to pick_up_date
-                const sql = `INSERT INTO Document_RequestTable (resident_id, doc_type_id, purpose, requirement_file, status, pick_up_date, requested_for_others, requested_for_name, authorization_proof) VALUES (?, ?, ?, ?, 'Pending', ?, ?, ?, ?)`;
-                
-                db.query(sql, [resident_id, doc_type_id, purpose, requirement_file, scheduled_date, isForOthers ? 1 : 0, trimmedRequestedForName, isForOthers ? authorization_proof : null], (err, result) => {
-                    if (err) {
-                        unlock();
-                        return res.status(500).json({ error: err.message || "Failed to save request." });
-                    }
-
-                    const requestId = result.insertId;
-                    const queueSql = `INSERT INTO Queue_ManagementTable (request_id, daily_sequence_no) VALUES (?, ?)`;
-                    
-                    db.query(queueSql, [requestId, queueNumber.toString()], (qErr) => {
-                        if (qErr) console.error(qErr);
-                        
-                        const logSql = `INSERT INTO audits_logstable (user_id, action_type, details) VALUES (?, ?, ?)`;
-                        const targetPerson = isForOthers && trimmedRequestedForName ? `${trimmedRequestedForName} (on behalf by ${residentName})` : residentName;
-                        const logDetails = `Resident ${residentName} requested a ${documentName} for ${targetPerson} for ${scheduled_date} (Request #${requestId})`;
-                        db.query(logSql, [resident_id, 'Document Requested', logDetails], (logErr) => {
-                            if (logErr) console.error("Audit log error:", logErr);
-                            unlock();
-                            res.json({ message: "Application submitted successfully", queue_number: queueNumber });
-                        });
-                    });
-                });
-            });
-            });
+        const queueNumber = await serializedTransaction('booking', async connection => {
+            const [details] = await connection.query(`
+                SELECT res.first_name, res.last_name, doc.doc_name, doc.requires_attachment
+                FROM Resident_ProfileTable res JOIN Document_TemplateTable doc ON doc.doc_type_id = ?
+                WHERE res.resident_id = ? AND doc.available = 1 FOR UPDATE`, [doc_type_id, resident]);
+            if (!details.length) rejectBooking('This document is unavailable.');
+            if (details[0].requires_attachment && !requirement) rejectBooking('Please upload the required document/ID.');
+            const [duplicates] = await connection.query(`
+                SELECT request_id FROM Document_RequestTable WHERE resident_id = ? AND doc_type_id = ?
+                AND status IN ('Pending','Waiting for Printing','Ready to Print','Ready for Pickup')
+                AND COALESCE(requested_for_others,0) = ? AND (? = 0 OR requested_for_name = ?) LIMIT 1`,
+                [resident, doc_type_id, Number(forOthers), Number(forOthers), name]);
+            if (duplicates.length) rejectBooking('Anti-Spam Alert: You already have an active request for this document type in the queue!', 403);
+            const [[capacity]] = await connection.query(`SELECT COALESCE(
+                (SELECT document_limit FROM Date_Specific_LimitsTable WHERE specific_date = ?),
+                (SELECT setting_value FROM system_settingstable WHERE setting_key = 'DEFAULT_DAILY_LIMIT'), 50) AS dayLimit,
+                (SELECT COUNT(*) FROM Document_RequestTable WHERE pick_up_date = ? AND status NOT IN ('Cancelled','Rejected')) AS booked`,
+                [scheduled_date, scheduled_date]);
+            if (Number(capacity.dayLimit) >= 0 && Number(capacity.booked) >= Number(capacity.dayLimit))
+                rejectBooking('This date is already full. Please select another date.', 403);
+            const [[sequence]] = await connection.query(`SELECT COALESCE(MAX(q.daily_sequence_no),0) + 1 AS nextNumber
+                FROM Queue_ManagementTable q JOIN Document_RequestTable r ON q.request_id = r.request_id WHERE r.pick_up_date = ?`, [scheduled_date]);
+            const [result] = await connection.query(`INSERT INTO Document_RequestTable
+                (resident_id, doc_type_id, purpose, requirement_file, status, pick_up_date, requested_for_others, requested_for_name, authorization_proof)
+                VALUES (?, ?, ?, ?, 'Pending', ?, ?, ?, ?)`, [resident, doc_type_id, purpose.trim(), requirement ?? null, scheduled_date, Number(forOthers), name, proof ?? null]);
+            await connection.query('INSERT INTO Queue_ManagementTable (request_id, daily_sequence_no) VALUES (?, ?)', [result.insertId, sequence.nextNumber]);
+            const applicant = details[0].first_name + ' ' + details[0].last_name;
+            await connection.query('INSERT INTO audits_logstable (user_id, action_type, details) VALUES (?, ?, ?)',
+                [resident, 'Document Requested', `${applicant} requested ${details[0].doc_name} for ${name || applicant} on ${scheduled_date} (Request #${result.insertId})`]);
+            return Number(sequence.nextNumber);
         });
-    }); // End of duplicate check
-  });
+        res.json({ message: 'Application submitted successfully', queue_number: queueNumber });
+    } catch (err) {
+        await Promise.all([...files].map(file => fs.promises.rm(file, { force: true }).catch(error => console.error('Upload cleanup failed:', error.code))));
+        if (err.status) return res.status(err.status).json({ error: err.message });
+        next(err);
+    }
 });
 
 // GET: Fetch the latest request for the dashboard
@@ -322,15 +155,15 @@ router.get('/history/:residentId', verifyToken, requireRole(['Resident']), (req,
 // PUT: Cancel a pending request
 router.put('/cancel/:id', verifyToken, requireRole(['Resident']), (req, res) => {
     // 1. Fetch the requirement_file and authorization_proof first
-    db.query(`SELECT requirement_file, authorization_proof FROM Document_RequestTable WHERE request_id = ?`, [req.params.id], (fetchErr, fetchRes) => {
+    db.query(`SELECT requirement_file, authorization_proof FROM Document_RequestTable WHERE request_id = ? AND resident_id = ?`, [req.params.id, req.user.id], (fetchErr, fetchRes) => {
         if (fetchErr) return res.status(500).json({ error: "Database error" });
         const requirementFile = fetchRes.length > 0 ? fetchRes[0].requirement_file : null;
         const authorizationProof = fetchRes.length > 0 ? fetchRes[0].authorization_proof : null;
 
         // We use TRIM() just in case there are invisible spaces saving in your database
-        const sql = `UPDATE Document_RequestTable SET status = 'Cancelled' WHERE request_id = ? AND TRIM(status) = 'Pending'`;
+        const sql = `UPDATE Document_RequestTable SET status = 'Cancelled' WHERE request_id = ? AND resident_id = ? AND TRIM(status) = 'Pending'`;
         
-        db.query(sql, [req.params.id], (err, result) => {
+        db.query(sql, [req.params.id, req.user.id], (err, result) => {
             if (err) return res.status(500).json({ error: "Database error" });
             
             // Check if the database actually changed a row!

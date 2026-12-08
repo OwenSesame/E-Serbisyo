@@ -17,8 +17,8 @@ const badgeCounts = ref({ pending: 0, ready: 0, residentApprovals: 0 })
 const fetchData = async () => {
   try {
     const [defaultRes, dateRes] = await Promise.all([
-      axios.get('http://localhost:5000/api/settings/daily-limit'),
-      axios.get('http://localhost:5000/api/settings/date-limits')
+      axios.get('/api/settings/daily-limit'),
+      axios.get('/api/settings/date-limits')
     ])
     if (defaultRes.data && defaultRes.data.limit !== undefined) {
       defaultLimit.value = defaultRes.data.limit
@@ -32,8 +32,8 @@ const fetchData = async () => {
 const fetchCounts = async () => {
   try {
     const [requestsRes, residentsRes] = await Promise.all([
-      axios.get('http://localhost:5000/api/staff/pending-requests'),
-      axios.get('http://localhost:5000/api/admin/pending-residents')
+      axios.get('/api/staff/pending-requests'),
+      axios.get('/api/admin/pending-residents')
     ])
     const pending = requestsRes.data.filter(req => req.status === 'Pending').length
     const ready = requestsRes.data.filter(req => req.status === 'Ready to Print').length
@@ -59,7 +59,7 @@ const handleUpdateDefault = async () => {
   isUpdating.value = true
   try {
     const adminId = localStorage.getItem('userId')
-    await axios.put('http://localhost:5000/api/settings/daily-limit', { limit: defaultLimit.value, adminId })
+    await axios.put('/api/settings/daily-limit', { limit: defaultLimit.value, adminId })
     toast.success('Default limit updated successfully!')
   } catch (err) {
     toast.error('Failed to update default limit.')
@@ -71,7 +71,7 @@ const handleUpdateDefault = async () => {
 const handleAddException = async () => {
   try {
     const adminId = localStorage.getItem('userId')
-    await axios.post('http://localhost:5000/api/settings/date-limits', { 
+    await axios.post('/api/settings/date-limits', {
       ...newException.value,
       adminId
     })
@@ -87,7 +87,7 @@ const handleDeleteException = async (id) => {
   if (!window.confirm("Are you sure you want to delete this exception?")) return
   try {
     const adminId = localStorage.getItem('userId')
-    await axios.delete(`http://localhost:5000/api/settings/date-limits/${id}`, {
+    await axios.delete(`/api/settings/date-limits/${id}`, {
       data: { adminId }
     })
     toast.success('Exception removed successfully!')

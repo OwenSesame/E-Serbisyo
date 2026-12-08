@@ -1,4 +1,7 @@
 import express from 'express';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { verifyToken, requireRole } from './middleware/authMiddleware.js';
 import cors from 'cors';
 import dotenv from 'dotenv';
 
@@ -15,18 +18,32 @@ const app = express();
 
 app.use(cors());
 app.use(express.json());
-app.use('/uploads', express.static('uploads')); // Grants access to view uploaded images
+app.use('/uploads', (req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
+    next();
+}, verifyToken, requireRole(['Staff', 'Admin']), express.static('uploads', { index: false, cacheControl: false }));
 
 // Set up routes
 app.use('/api/auth', authRoutes);
 app.use('/api/requests', requestRoutes);
 app.use('/api/staff', staffRoutes);
-app.use('/api/queue', queueRoutes);
+app.use('/api/queue', verifyToken, queueRoutes);
 app.use('/api/admin', adminRoutes);
-app.use('/api/settings', settingsRoutes);
+app.use('/api/settings', verifyToken, requireRole(['Admin']), settingsRoutes);
+
+const frontend = fileURLToPath(new URL('../client-vue/dist/', import.meta.url));
+app.use(express.static(frontend));
+app.get(/^(?!\/(?:api|uploads|assets)(?:\/|$)).*/, (req, res, next) => {
+    if (path.extname(req.path) || !req.accepts('html')) return next();
+    res.sendFile(path.join(frontend, 'index.html'));
+});
 
 // Global error handling middleware for Express
 app.use((err, req, res, next) => {
+    if (err.name === 'MulterError') {
+        return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'Each file must be 5 MB or smaller.' : 'Unsupported file or unexpected upload field.' });
+    }
+    if (err.status === 503) return res.status(503).json({ error: err.message });
     console.error('Express Error:', err.stack);
     res.status(500).json({ error: 'Something went wrong on the server!' });
 });

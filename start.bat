@@ -23,13 +23,14 @@ if not exist "%~dp0server\.env" (
     echo [WARNING] server\.env not found. Make sure environment variables are configured.
 )
 
-echo Starting Express backend on port 5000...
-start "E-Serbisyo Server" cmd /k "cd /d "%~dp0server" && node server.js"
-
-echo Starting Vue 3 Vite frontend on port 5173...
-start "E-Serbisyo Client" cmd /k "cd /d "%~dp0client-vue" && npm run dev"
-
-echo.
-echo Both servers are launching in separate windows.
-echo Close those windows to stop the application.
-timeout /t 3 >nul
+pushd "%~dp0client-vue"
+call npm.cmd run build
+if errorlevel 1 (
+    popd
+    pause
+    exit /b 1
+)
+popd
+cd /d "%~dp0server"
+node server.js
+pause

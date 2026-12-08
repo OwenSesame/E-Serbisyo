@@ -3,6 +3,7 @@ import { ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import axios from 'axios'
 import AdminSidebar from '../components/AdminSidebar.vue'
+import { useUploadPreview } from '../composables/useUploadPreview'
 import { useToast } from '../composables/useToast'
 
 const toast = useToast()
@@ -10,12 +11,13 @@ const toast = useToast()
 const router = useRouter()
 const pendingResidents = ref([])
 const selectedIdImage = ref(null)
+const idImageUrl = useUploadPreview(() => selectedIdImage.value)
 const badgeCounts = ref({ pending: 0, ready: 0, residentApprovals: 0 })
 let interval = null
 
 const fetchPendingResidents = async () => {
   try {
-    const response = await axios.get('http://localhost:5000/api/admin/pending-residents')
+    const response = await axios.get('/api/admin/pending-residents')
     pendingResidents.value = response.data
   } catch (error) {
     console.error("Failed to fetch pending residents", error)
@@ -25,8 +27,8 @@ const fetchPendingResidents = async () => {
 const fetchCounts = async () => {
   try {
     const [requestsRes, residentsRes] = await Promise.all([
-      axios.get('http://localhost:5000/api/staff/pending-requests'),
-      axios.get('http://localhost:5000/api/admin/pending-residents')
+      axios.get('/api/staff/pending-requests'),
+      axios.get('/api/admin/pending-residents')
     ])
     const pending = requestsRes.data.filter(req => req.status === 'Pending').length
     const ready = requestsRes.data.filter(req => req.status === 'Ready to Print').length
@@ -49,7 +51,7 @@ onUnmounted(() => {
 
 const handleApprove = async (residentId) => {
   try {
-    await axios.put(`http://localhost:5000/api/admin/approve-resident/${residentId}`)
+    await axios.put(`/api/admin/approve-resident/${residentId}`)
     pendingResidents.value = pendingResidents.value.filter(r => r.resident_id !== residentId)
     toast.success("Resident approved successfully! An email notification has been sent.")
     fetchCounts()
@@ -64,7 +66,7 @@ const handleReject = async (residentId) => {
   if (!reason || reason.trim() === "") return
 
   try {
-    await axios.put(`http://localhost:5000/api/admin/reject-resident/${residentId}`, { reason })
+    await axios.put(`/api/admin/reject-resident/${residentId}`, { reason })
     pendingResidents.value = pendingResidents.value.filter(r => r.resident_id !== residentId)
     toast.success("Resident rejected. An email notification has been sent.")
     fetchCounts()
@@ -157,7 +159,7 @@ const handleReject = async (residentId) => {
         </div>
         <div class="bg-gray-50 p-4 rounded-lg border border-gray-200 flex justify-center">
           <img 
-            :src="`http://localhost:5000/${selectedIdImage}`" 
+            :src="idImageUrl"
             alt="ID Proof" 
             class="w-full max-h-[600px] object-contain bg-white border border-gray-300 rounded shadow-sm"
           />

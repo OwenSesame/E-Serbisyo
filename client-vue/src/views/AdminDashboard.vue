@@ -57,7 +57,7 @@ const updateDateTime = () => {
 
 const fetchStats = async () => {
   try {
-    const response = await axios.get('http://localhost:5000/api/admin/dashboard-stats')
+    const response = await axios.get('/api/admin/dashboard-stats')
     stats.value = response.data
   } catch (error) {
     console.error("Failed to fetch admin stats", error)
@@ -69,8 +69,8 @@ const fetchStats = async () => {
 const fetchCounts = async () => {
   try {
     const [requestsRes, residentsRes] = await Promise.all([
-      axios.get('http://localhost:5000/api/staff/pending-requests'),
-      axios.get('http://localhost:5000/api/admin/pending-residents')
+      axios.get('/api/staff/pending-requests'),
+      axios.get('/api/admin/pending-residents')
     ])
     const pending = requestsRes.data.filter(req => req.status === 'Pending').length
     const printAndPickup = requestsRes.data.filter(req => 

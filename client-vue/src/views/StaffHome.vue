@@ -29,11 +29,11 @@ const fetchStaffData = async () => {
   if (!staffId) return
 
   try {
-    const profileRes = await axios.get(`http://localhost:5000/api/staff/profile/${staffId}`)
+    const profileRes = await axios.get(`/api/staff/profile/${staffId}`)
     canReview.value = Number(profileRes.data.can_review) === 1
     localStorage.setItem('canReview', profileRes.data.can_review)
 
-    const res = await axios.get('http://localhost:5000/api/staff/pending-requests')
+    const res = await axios.get('/api/staff/pending-requests')
     const pending = res.data.filter(r => r.status === 'Pending')
     const ready = res.data.filter(r => r.status === 'Ready to Print' || r.status === 'Waiting for Printing')
     const pickup = res.data.filter(r => r.status === 'Ready for Pickup')

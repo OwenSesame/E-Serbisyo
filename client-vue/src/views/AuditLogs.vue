@@ -15,7 +15,7 @@ const toast = useToast()
 
 const fetchLogs = async () => {
   try {
-    const response = await axios.get('http://localhost:5000/api/admin/audit-logs')
+    const response = await axios.get('/api/admin/audit-logs')
     logs.value = response.data
   } catch (error) {
     console.error("Failed to fetch logs", error)
@@ -25,8 +25,8 @@ const fetchLogs = async () => {
 const fetchCounts = async () => {
   try {
     const [requestsRes, residentsRes] = await Promise.all([
-      axios.get('http://localhost:5000/api/staff/pending-requests'),
-      axios.get('http://localhost:5000/api/admin/pending-residents')
+      axios.get('/api/staff/pending-requests'),
+      axios.get('/api/admin/pending-residents')
     ])
     const pending = requestsRes.data.filter(req => req.status === 'Pending').length
     const ready = requestsRes.data.filter(req => req.status === 'Ready to Print').length

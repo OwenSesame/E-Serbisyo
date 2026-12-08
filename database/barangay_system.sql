@@ -148,6 +148,8 @@ CREATE TABLE `barangay_officialstable` (
   `last_login` timestamp NULL DEFAULT NULL,
   `created_by` int(11) DEFAULT NULL,
   `auth_token` varchar(255) DEFAULT NULL,
+  `email_address` varchar(100) DEFAULT NULL,
+  `is_captain` tinyint(1) DEFAULT 0,
   `can_review` tinyint(1) DEFAULT 1
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -196,6 +198,10 @@ CREATE TABLE `document_requesttable` (
   `rejection_reason` text DEFAULT NULL,
   `purpose` varchar(255) DEFAULT NULL,
   `requirement_file` varchar(255) DEFAULT NULL,
+  `or_number` varchar(100) DEFAULT NULL,
+  `requested_for_others` tinyint(1) DEFAULT 0,
+  `requested_for_name` varchar(100) DEFAULT NULL,
+  `authorization_proof` varchar(255) DEFAULT NULL,
   `remarks` varchar(255) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -231,6 +237,7 @@ CREATE TABLE `document_templatetable` (
   `template_file` varchar(255) DEFAULT NULL,
   `requirements` text DEFAULT NULL,
   `validity_days` int(11) DEFAULT NULL,
+  `requires_attachment` tinyint(1) DEFAULT 0,
   `available` tinyint(1) DEFAULT 1,
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   `updated_by` int(11) DEFAULT NULL
@@ -327,6 +334,13 @@ INSERT INTO `resident_profiletable` (`resident_id`, `last_name`, `first_name`, `
 --
 -- Table structure for table `system_settingstable`
 --
+
+CREATE TABLE `date_specific_limitstable` (
+  `id` int NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  `specific_date` date NOT NULL UNIQUE,
+  `document_limit` int NOT NULL DEFAULT 0,
+  `reason` varchar(255) DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 CREATE TABLE `system_settingstable` (
   `setting_id` int(11) NOT NULL,

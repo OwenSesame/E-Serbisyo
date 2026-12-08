@@ -33,8 +33,8 @@ let interval = null
 
 const fetchData = async () => {
   try {
-    const staffRes = await axios.get('http://localhost:5000/api/admin/staff-list')
-    const accountsRes = await axios.get('http://localhost:5000/api/admin/accounts')
+    const staffRes = await axios.get('/api/admin/staff-list')
+    const accountsRes = await axios.get('/api/admin/accounts')
     
     const officialsOnly = accountsRes.data.filter(acc => acc.account_type === 'official' && acc.role === 'Staff')
     const residentsOnly = accountsRes.data.filter(acc => acc.account_type === 'resident')
@@ -54,8 +54,8 @@ const fetchData = async () => {
 const fetchCounts = async () => {
   try {
     const [requestsRes, residentsRes] = await Promise.all([
-      axios.get('http://localhost:5000/api/staff/pending-requests'),
-      axios.get('http://localhost:5000/api/admin/pending-residents')
+      axios.get('/api/staff/pending-requests'),
+      axios.get('/api/admin/pending-residents')
     ])
     const pending = requestsRes.data.filter(req => req.status === 'Pending').length
     const ready = requestsRes.data.filter(req => req.status === 'Ready to Print').length
@@ -78,7 +78,7 @@ onUnmounted(() => {
 
 const handleAddStaff = async () => {
   try {
-    await axios.post('http://localhost:5000/api/admin/create-staff', newStaff.value)
+    await axios.post('/api/admin/create-staff', newStaff.value)
     isAddStaffOpen.value = false
     newStaff.value = { full_name: '', username: '', password: '', email_address: '' }
     fetchData()
@@ -90,7 +90,7 @@ const handleAddStaff = async () => {
 
 const handleUpdateAccount = async () => {
   try {
-    await axios.put('http://localhost:5000/api/admin/accounts/update', {
+    await axios.put('/api/admin/accounts/update', {
       id: editModal.value.id,
       account_type: editModal.value.type,
       full_name: editModal.value.full_name,
@@ -111,7 +111,7 @@ const handleUpdateAccount = async () => {
 const handleToggleAccess = async (staffId, currentAccess) => {
   try {
     const newAccess = currentAccess === 1 ? 0 : 1
-    await axios.put(`http://localhost:5000/api/admin/staff/${staffId}/toggle-access`, { can_review: newAccess })
+    await axios.put(`/api/admin/staff/${staffId}/toggle-access`, { can_review: newAccess })
     fetchData()
   } catch (error) {
     toast.error("Error updating permissions.")
@@ -122,7 +122,7 @@ const handleToggleStaffStatus = async (staffId, currentStatus) => {
   try {
     const newStatus = currentStatus === 'Active' ? 'Suspended' : 'Active'
     if (newStatus === 'Suspended' && !window.confirm("Are you sure you want to suspend this staff account? They will not be able to log in.")) return
-    await axios.put(`http://localhost:5000/api/admin/staff/${staffId}/toggle-status`, { status: newStatus })
+    await axios.put(`/api/admin/staff/${staffId}/toggle-status`, { status: newStatus })
     fetchData()
     toast.success(`Staff account marked as ${newStatus}.`)
   } catch (error) {
@@ -134,7 +134,7 @@ const handleToggleStaffStatus = async (staffId, currentStatus) => {
 const handleDeleteAccount = async (id, type) => {
   if (!window.confirm(`WARNING: Are you sure you want to permanently delete this ${type} account?`)) return
   try {
-    await axios.put('http://localhost:5000/api/admin/accounts/archive', { id, account_type: type })
+    await axios.put('/api/admin/accounts/archive', { id, account_type: type })
     fetchData()
     toast.success("Account deleted successfully.")
   } catch (error) {

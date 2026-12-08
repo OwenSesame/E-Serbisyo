@@ -32,7 +32,7 @@ watch(() => props.isOpen, async (newVal) => {
     loading.value = true
     error.value = false
     try {
-      const res = await axios.get(`http://localhost:5000/api/staff/receipt/${props.requestId}`)
+      const res = await axios.get(`/api/staff/receipt/${props.requestId}`)
       receiptData.value = res.data
     } catch (err) {
       console.error(err)

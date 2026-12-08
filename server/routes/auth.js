@@ -1,8 +1,11 @@
 import express from 'express';
 import bcrypt from 'bcrypt';
+import { verifyToken, requireRole } from '../middleware/authMiddleware.js';
 import jwt from 'jsonwebtoken';
 import db from '../db.js';
 import multer from 'multer';
+import { serializedTransaction } from '../utils/serializedTransaction.js';
+import { promisify } from 'node:util';
 import crypto from 'crypto';
 import transporter from '../utils/mailer.js';
 import rateLimit from 'express-rate-limit';
@@ -105,7 +108,9 @@ router.post('/register', upload.single('id_proof'), async (req, res) => {
 
 // LOGIN ROUTE (For all 3 roles) - Protected by Rate Limiter
 router.post('/login', loginLimiter, async (req, res) => {
-    let { role, identifier, password } = req.body;
+    let { role, identifier, password } = req.body || {};
+    if (typeof identifier !== 'string' || !identifier || typeof password !== 'string' || !password)
+        return res.status(400).json({ error: 'Enter your login details.' });
 
     // --- Custom Incremental Lockout Logic ---
     let attemptData = loginAttempts.get(identifier) || { count: 0, lockUntil: 0 };
@@ -208,6 +213,46 @@ router.post('/login', loginLimiter, async (req, res) => {
     });
 });
 
+const personnelPasswordLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    keyGenerator: req => String(req.user.id),
+    skipSuccessfulRequests: true,
+    message: { error: 'Too many attempts. Try again in 15 minutes.' }
+});
+
+router.put('/personnel/password', verifyToken, requireRole(['Staff', 'Admin']), personnelPasswordLimiter, async (req, res) => {
+    const { currentPassword, newPassword } = req.body || {};
+    if (typeof currentPassword !== 'string' || !currentPassword || typeof newPassword !== 'string'
+        || newPassword.length < 8 || Buffer.byteLength(newPassword) > 72) {
+        return res.status(400).json({ error: 'Enter your current password and a new password of at least 8 characters and at most 72 bytes.' });
+    }
+    const query = promisify(db.query.bind(db));
+    const identity = [req.user.id, req.user.role];
+    const account = "official_id = ? AND role = ? AND account_status = 'Active'";
+    const [user] = await query('SELECT password_hash FROM Barangay_OfficialsTable WHERE ' + account, identity);
+    if (!user) return res.status(403).json({ error: 'An active personnel account is required.' });
+    if (!await bcrypt.compare(currentPassword, user.password_hash)) {
+        return res.status(400).json({ error: 'Incorrect current password.' });
+    }
+    if (await bcrypt.compare(newPassword, user.password_hash)) {
+        return res.status(400).json({ error: 'Choose a different new password.' });
+    }
+    const hash = await bcrypt.hash(newPassword, 10);
+    const result = await query(
+        'UPDATE Barangay_OfficialsTable SET password_hash = ? WHERE ' + account + ' AND BINARY password_hash = ?',
+        [hash, ...identity, user.password_hash]
+    );
+    if (!result.affectedRows) return res.status(409).json({ error: 'Your account changed. Sign in again and retry.' });
+    res.sendStatus(204);
+});
+
+router.use('/profile', verifyToken, requireRole(['Resident']));
+router.param('id', (req, res, next, id) => {
+    if (String(req.user.id) !== id) return res.sendStatus(403);
+    next();
+});
+
 // --- NEW: Get Resident Profile Data ---
 router.get('/profile/:id', (req, res) => {
     const sql = `
@@ -306,7 +351,7 @@ router.post('/forgot-password', (req, res) => {
             }
             
             // 5. Send Email
-            const origin = req.headers.origin || 'http://localhost:5173';
+            const origin = process.env.PUBLIC_APP_URL || 'http://127.0.0.1:5000';
             const resetLink = `${origin}/reset-password/${resetToken}?email=${encodeURIComponent(email)}`;
             
             const mailOptions = {
@@ -328,7 +373,7 @@ router.post('/forgot-password', (req, res) => {
             };
             
             transporter.sendMail(mailOptions, (mailErr) => {
-                if (mailErr) console.error("Email failed:", mailErr);
+                if (mailErr) return res.status(503).json({ error: "Unable to send the reset email. Please try again later." });
                 
                 // 6. Audit Log (System User = 0)
                 const logSql = `INSERT INTO audits_logstable (user_id, action_type, details) VALUES (?, ?, ?)`;
@@ -342,45 +387,30 @@ router.post('/forgot-password', (req, res) => {
 });
 
 // --- NEW: Reset Password ---
-router.post('/reset-password', (req, res) => {
-    const { email, token, newPassword } = req.body;
+router.post('/reset-password', async (req, res) => {
+    const { email, token, newPassword } = req.body || {};
+    if (typeof email !== 'string' || typeof token !== 'string' || !token || typeof newPassword !== 'string'
+        || newPassword.length < 8 || Buffer.byteLength(newPassword) > 72)
+        return res.status(400).json({ error: 'Enter a valid reset token and a password of at least 8 characters and at most 72 bytes.' });
 
-    // 1. Find the latest valid token for this email
-    const sql = `SELECT * FROM password_resettable WHERE email = ? AND is_used = 0 AND expires_at > NOW() ORDER BY created_at DESC LIMIT 1`;
-    
-    db.query(sql, [email], async (err, results) => {
-        if (err) return res.status(500).json({ error: "Database error" });
-        if (results.length === 0) return res.status(400).json({ error: "Invalid or expired reset token" });
-        
-        const resetRecord = results[0];
-        
-        // 2. Verify the token matches the hash
-        const isValid = await bcrypt.compare(token, resetRecord.token_hash);
-        if (!isValid) return res.status(400).json({ error: "Invalid reset token" });
-        
-        // 3. Hash the new password
-        const salt = await bcrypt.genSalt(10);
-        const hashedPassword = await bcrypt.hash(newPassword, salt);
-        
-        // 4. Update the password in both tables (only the one with the email will be affected)
-        db.query(`UPDATE Resident_ProfileTable SET password_hash = ? WHERE email_address = ?`, [hashedPassword, email], (updateErr) => {
-            if (updateErr) return res.status(500).json({ error: "Failed to update password" });
-            
-            db.query(`UPDATE barangay_officialstable SET password_hash = ? WHERE email_address = ?`, [hashedPassword, email], (updateErr2) => {
-                if (updateErr2) return res.status(500).json({ error: "Failed to update staff password" });
-                
-                // 5. Mark token as used
-                db.query(`UPDATE password_resettable SET is_used = 1 WHERE Reset_id = ?`, [resetRecord.Reset_id], () => {
-                    
-                    // 6. Audit Log
-                    const logSql = `INSERT INTO audits_logstable (user_id, action_type, details) VALUES (?, ?, ?)`;
-                    db.query(logSql, [0, 'Password Successfully Reset', `User (${email}) successfully changed their password using a secure token.`], () => {
-                        res.json({ message: "Password updated successfully!" });
-                    });
-                });
-            });
-        });
+    const outcome = await serializedTransaction('reset', async connection => {
+        const [[record]] = await connection.query(`SELECT Reset_id, token_hash, is_used, expires_at > NOW() AS valid
+            FROM password_resettable WHERE email = ? ORDER BY created_at DESC, Reset_id DESC LIMIT 1 FOR UPDATE`, [email]);
+        if (!record || record.is_used || !record.valid || !await bcrypt.compare(token, record.token_hash))
+            return 'Invalid or expired reset token.';
+        const [residents] = await connection.query('SELECT resident_id FROM Resident_ProfileTable WHERE email_address = ? FOR UPDATE', [email]);
+        const [officials] = await connection.query('SELECT official_id FROM Barangay_OfficialsTable WHERE email_address = ? FOR UPDATE', [email]);
+        if (residents.length + officials.length !== 1) return 'Contact the barangay office to verify the account for this email.';
+        const hash = await bcrypt.hash(newPassword, 10);
+        if (residents.length) await connection.query('UPDATE Resident_ProfileTable SET password_hash = ? WHERE resident_id = ?', [hash, residents[0].resident_id]);
+        else await connection.query('UPDATE Barangay_OfficialsTable SET password_hash = ? WHERE official_id = ?', [hash, officials[0].official_id]);
+        await connection.query('UPDATE password_resettable SET is_used = 1 WHERE email = ? AND is_used = 0', [email]);
+        await connection.query('INSERT INTO audits_logstable (user_id, action_type, details) VALUES (0, ?, ?)',
+            ['Password Successfully Reset', `Password reset for ${email}`]);
+        return null;
     });
+    if (outcome) return res.status(400).json({ error: outcome });
+    res.json({ message: 'Password updated successfully!' });
 });
 
 export default router;

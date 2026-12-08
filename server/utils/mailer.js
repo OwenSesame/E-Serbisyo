@@ -6,7 +6,9 @@ dotenv.config();
 // Create a reusable transporter
 let transporterInstance = null;
 
-if (process.env.EMAIL_USER && process.env.EMAIL_PASS) {
+if (process.env.NODE_ENV === 'test') {
+    transporterInstance = nodemailer.createTransport({ jsonTransport: true });
+} else if (process.env.EMAIL_USER && process.env.EMAIL_PASS) {
     console.log('Using real SMTP credentials from .env for user:', process.env.EMAIL_USER);
     transporterInstance = nodemailer.createTransport({
         service: 'gmail',
@@ -20,7 +22,7 @@ if (process.env.EMAIL_USER && process.env.EMAIL_PASS) {
     nodemailer.createTestAccount((err, account) => {
         if (err) {
             console.error('Failed to create a testing account. ' + err.message);
-            return process.exit(1);
+            return;
         }
 
         console.log('Ethereal Email Test Account Created!');
@@ -39,29 +41,12 @@ if (process.env.EMAIL_USER && process.env.EMAIL_PASS) {
 }
 
 const transporter = {
-    sendMail: async function(...args) {
-        if (!transporterInstance) {
-            console.error('Mailer not ready.');
-            return Promise.reject(new Error('Mailer not ready.'));
-        }
-        
-        try {
-            let info = await transporterInstance.sendMail(...args);
-            console.log(`\n📧 EMAIL SENT`);
-            if (args[0] && args[0].subject) console.log(`SUBJECT: ${args[0].subject}`);
-            console.log(`Preview URL: ${nodemailer.getTestMessageUrl(info)}\n`);
-            
-            // if a callback was provided, call it
-            const cb = args[args.length - 1];
-            if (typeof cb === 'function') cb(null, info);
-            
-            return info;
-        } catch (err) {
-            console.error("Error sending email: ", err);
-            const cb = args[args.length - 1];
-            if (typeof cb === 'function') cb(err);
-            throw err;
-        }
+    sendMail(options, callback) {
+        const delivery = transporterInstance
+            ? transporterInstance.sendMail(options)
+            : Promise.reject(new Error('Mailer not ready.'));
+        if (callback) return delivery.then(info => callback(null, info), err => callback(err));
+        return delivery;
     }
 };
 
@@ -71,7 +56,7 @@ export const sendNotificationEmail = async (toEmail, subject, text) => {
         to: toEmail,
         subject: subject,
         text: text
-    });
+    }).catch(err => console.error('Notification delivery failed:', err.message));
 };
 
 export default transporter;

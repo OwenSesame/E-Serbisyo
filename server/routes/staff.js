@@ -1,4 +1,5 @@
 import { sendNotificationEmail } from '../utils/mailer.js';
+import { serializedTransaction } from '../utils/serializedTransaction.js';
 import express from 'express';
 import db from '../db.js';
 import fs from 'fs';
@@ -15,7 +16,7 @@ router.use(requireRole(['Staff', 'Admin']));
 // 1. Fetch Pending and Ready to Print requests (Now includes requested_for_others, requested_for_name, authorization_proof)
 router.get('/pending-requests', (req, res) => {
     const sql = `
-        SELECT req.request_id, req.status, req.date_requested, req.purpose, req.requirement_file, req.or_number,
+        SELECT req.request_id, req.status, req.pick_up_date, req.date_requested, req.purpose, req.requirement_file, req.or_number,
                req.requested_for_others, req.requested_for_name, req.authorization_proof,
                res.first_name, res.last_name, res.id_proof_image, 
                doc.doc_name, doc.base_fee, q.daily_sequence_no
@@ -55,165 +56,75 @@ const createRandomORCode = () => {
 };
 
 // PUT: Cashier / Staff receives payment and generates an Official Receipt (OR)
-router.put('/generate-or/:id', (req, res) => {
-    const { orNumber } = req.body;
-    const official_id = req.user.id;
-    const requestId = req.params.id;
-
-    const cleanOr = (orNumber && orNumber.trim()) ? orNumber.trim().toUpperCase() : createRandomORCode();
-
-    // 1. Fetch request and resident details
-    const detailSql = `
-        SELECT res.first_name, res.last_name, res.email_address, doc.doc_name, doc.base_fee, off.full_name as staff_name
-        FROM Document_RequestTable req
-        JOIN Resident_ProfileTable res ON req.resident_id = res.resident_id
-        JOIN Document_TemplateTable doc ON req.doc_type_id = doc.doc_type_id
-        LEFT JOIN Barangay_OfficialsTable off ON off.official_id = ?
-        WHERE req.request_id = ?
-    `;
-    db.query(detailSql, [official_id, requestId], (detailErr, detailRes) => {
-        if (detailErr) return res.status(500).json({ error: "Database error" });
-        if (detailRes.length === 0) return res.status(404).json({ error: "Request not found." });
-
-        const residentName = `${detailRes[0].first_name} ${detailRes[0].last_name}`;
-        const docName = detailRes[0].doc_name;
-        const baseFee = detailRes[0].base_fee || 0;
-        const staffName = detailRes[0].staff_name || 'Staff / Cashier';
-        const residentEmail = detailRes[0].email_address;
-
-        // 2. Check if OR Number is already used for another request
-        const checkDupSql = `SELECT request_id FROM Document_RequestTable WHERE or_number = ? AND request_id != ?`;
-        db.query(checkDupSql, [cleanOr, requestId], (dupErr, dupRes) => {
-            if (dupErr) return res.status(500).json({ error: "Database error while verifying OR." });
-            if (dupRes && dupRes.length > 0) {
-                return res.status(400).json({ error: `OR Code "${cleanOr}" has already been used for another transaction.` });
-            }
-
-            // 3. Save the OR Number and update status to Ready for Pickup
-            const updateSql = `UPDATE Document_RequestTable SET or_number = ?, status = 'Ready for Pickup' WHERE request_id = ?`;
-            db.query(updateSql, [cleanOr, requestId], (updateErr) => {
-                if (updateErr) return res.status(500).json({ error: "Failed to record OR number." });
-
-                // 4. Log the transaction in the Audit Logs
-                const logSql = `INSERT INTO audits_logstable (user_id, action_type, details) VALUES (?, ?, ?)`;
-                const logDetails = `Staff ${staffName} received payment (₱${baseFee}) and generated OR #${cleanOr} for ${docName} Request #${requestId} (Resident: ${residentName})`;
-
-                db.query(logSql, [official_id, 'Payment & OR Generated', logDetails], (logErr) => {
-                    if (logErr) console.error("Log error:", logErr);
-
-                    if (residentEmail) {
-                        sendNotificationEmail(
-                            residentEmail, 
-                            'Official Receipt Issued - Barangay Fortune',
-                            `Good day ${residentName}!\n\nYour payment of ₱${baseFee} for ${docName} has been confirmed.\nOfficial Receipt (OR) Number: ${cleanOr}\n\nPlease present this OR Code to the releasing officer at the Barangay Hall to claim your printed document.`
-                        );
-                    }
-
-                    res.json({ 
-                        message: "Payment received and Official Receipt generated successfully!", 
-                        or_number: cleanOr 
-                    });
-                });
-            });
-        });
+router.put('/generate-or/:id', async (req, res) => {
+    const input = req.body?.orNumber;
+    if (input != null && typeof input !== 'string') return res.status(400).json({ error: 'Invalid receipt number.' });
+    const receipt = input?.trim().toUpperCase() || createRandomORCode();
+    if (receipt.length > 100) return res.status(400).json({ error: 'Receipt numbers may contain up to 100 characters.' });
+    const id = req.params.id;
+    const official = req.user.id;
+    const result = await serializedTransaction('receipts', async connection => {
+        const [[row]] = await connection.query(`SELECT r.status, r.or_number, res.email_address, d.doc_name, d.base_fee
+            FROM Document_RequestTable r JOIN Resident_ProfileTable res ON res.resident_id = r.resident_id
+            JOIN Document_TemplateTable d ON d.doc_type_id = r.doc_type_id WHERE r.request_id = ? FOR UPDATE`, [id]);
+        if (!row) return { status: 404, error: 'Request not found.' };
+        if (row.status !== 'Ready for Pickup') return { status: 409, error: 'This document is not awaiting payment.' };
+        if (row.or_number === receipt) return { repeated: true };
+        if (row.or_number) return { status: 409, error: 'Payment has already been recorded.' };
+        const [existing] = await connection.query('SELECT request_id FROM Document_RequestTable WHERE or_number = ?', [receipt]);
+        if (existing.length) return { status: 409, error: 'This receipt number is already in use.' };
+        await connection.query('UPDATE Document_RequestTable SET or_number = ? WHERE request_id = ?', [receipt, id]);
+        await connection.query('INSERT INTO audits_logstable (user_id, action_type, details) VALUES (?, ?, ?)',
+            [official, 'Payment & OR Generated', `Received ₱${row.base_fee} for ${row.doc_name}, request #${id}, OR #${receipt}`]);
+        return row;
     });
+    if (result.error) return res.status(result.status).json({ error: result.error });
+    if (result.email_address) sendNotificationEmail(result.email_address, 'Official Receipt Issued - Barangay Fortune',
+        `Your payment for ${result.doc_name} has been recorded. Present OR #${receipt} to collect your document.`);
+    res.json({ message: 'Payment recorded.', or_number: receipt });
 });
 
-// PUT: Update request status AND record it in the Audit Log
-router.put('/update-status/:id', (req, res) => {
-    const { status, orNumber } = req.body;
-    const official_id = req.user.id;
-    const requestId = req.params.id;
+const previousStatuses = new Map([
+    ['Waiting for Printing', ['Pending']],
+    ['Ready for Pickup', ['Waiting for Printing', 'Ready to Print']],
+    ['Released', ['Ready for Pickup']]
+]);
 
-    // 1. Fetch names and current OR for validation
-    const nameSql = `
-        SELECT req.or_number, res.first_name, res.last_name, res.email_address, doc.doc_name, off.full_name as staff_name
-        FROM Document_RequestTable req
-        JOIN Resident_ProfileTable res ON req.resident_id = res.resident_id
+router.put('/update-status/:id', async (req, res) => {
+    const { status, orNumber } = req.body || {};
+    const previous = previousStatuses.get(status);
+    if (!previous) return res.status(400).json({ error: 'Invalid document status.' });
+    const pool = db.promise();
+    const id = req.params.id;
+    const [[row]] = await pool.query(`SELECT req.status, req.or_number, res.email_address, doc.doc_name, off.can_review
+        FROM Document_RequestTable req JOIN Resident_ProfileTable res ON req.resident_id = res.resident_id
         JOIN Document_TemplateTable doc ON req.doc_type_id = doc.doc_type_id
-        LEFT JOIN Barangay_OfficialsTable off ON off.official_id = ?
-        WHERE req.request_id = ?
-    `;
-    db.query(nameSql, [official_id, requestId], (nameErr, nameRes) => {
-        if (nameErr) return res.status(500).json({ error: "Database error" });
-        if (nameRes.length === 0) return res.status(404).json({ error: "Request not found." });
-
-        const residentName = `${nameRes[0].first_name} ${nameRes[0].last_name}`;
-        const docName = nameRes[0].doc_name;
-        const staffName = nameRes[0].staff_name || 'Staff';
-        const assignedOr = nameRes[0].or_number;
-
-        const proceedUpdate = (validOrNumber) => {
-            let sql = `UPDATE Document_RequestTable SET status = ?, processed_by = ? WHERE request_id = ?`;
-            let params = [status, official_id, requestId];
-
-            if (status === 'Released' && validOrNumber) {
-                sql = `UPDATE Document_RequestTable SET status = ?, processed_by = ?, or_number = ? WHERE request_id = ?`;
-                params = [status, official_id, validOrNumber, requestId];
-            }
-            
-            db.query(sql, params, (err, result) => {
-                if (err) {
-                    console.error(err);
-                    return res.status(500).json({ error: "Database error" });
-                }
-
-                // 3. Save this action to the Admin Audit Logs!
-                const logSql = `INSERT INTO audits_logstable (user_id, action_type, details) VALUES (?, ?, ?)`;
-                let logDetails = `Staff ${staffName} updated ${docName} Request #${requestId} for Resident ${residentName} to status: ${status}`;
-                
-                if (status === 'Released' && validOrNumber) {
-                    logDetails = `Staff ${staffName} released ${docName} Request #${requestId} for Resident ${residentName} with OR #${validOrNumber}`;
-                }
-
-                db.query(logSql, [official_id, 'Process Document', logDetails], (logErr) => {
-                    if (logErr) console.error("Log error:", logErr); 
-                    
-                    if (status === 'Waiting for Printing' && nameRes[0]?.email_address) { 
-                        sendNotificationEmail(nameRes[0].email_address, 'Document Request Approved', `Good day ${residentName}! Your request for ${docName} has been approved and is now waiting for printing.`); 
-                    }
-                    if (status === 'Ready for Pickup' && nameRes[0]?.email_address) { 
-                        sendNotificationEmail(nameRes[0].email_address, 'Document Ready for Pickup', `Good day ${residentName}! Your requested ${docName} is now printed and Ready for Pickup. Please proceed to the Barangay Hall Cashier / Front Desk with your Queue Number to settle the fee and claim your Official Receipt.`); 
-                    }
-                    if (status === 'Released' && nameRes[0]?.email_address) {
-                        sendNotificationEmail(nameRes[0].email_address, 'Document Released', `Good day ${residentName}! Your requested ${docName} has been successfully released with Official Receipt #${validOrNumber || assignedOr}. Thank you!`);
-                    }
-
-                    res.json({ message: `Status successfully changed to ${status}` });
-                });
-            });
-        };
-
-        // 2. Validate OR Code when releasing a document
-        if (status === 'Released') {
-            if (!orNumber || typeof orNumber !== 'string' || !orNumber.trim()) {
-                return res.status(400).json({ error: "Official Receipt (OR) Code is required to officialize this release." });
-            }
-            const cleanOr = orNumber.trim().toUpperCase();
-
-            // Check against assigned OR if one was already generated at the cashier
-            if (assignedOr && cleanOr !== assignedOr.toUpperCase()) {
-                return res.status(400).json({ error: `Invalid OR Code. The entered code does not match the issued Official Receipt (${assignedOr}).` });
-            }
-
-            // Check if OR Number is already used for another document request
-            const checkDupSql = `SELECT request_id FROM Document_RequestTable WHERE or_number = ? AND request_id != ?`;
-            db.query(checkDupSql, [cleanOr, requestId], (dupErr, dupRes) => {
-                if (dupErr) return res.status(500).json({ error: "Database error while verifying OR Code." });
-                if (dupRes && dupRes.length > 0) {
-                    return res.status(400).json({ error: `OR Code "${cleanOr}" has already been used for another transaction.` });
-                }
-                proceedUpdate(cleanOr);
-            });
-        } else {
-            proceedUpdate(null);
-        }
-    });
+        JOIN Barangay_OfficialsTable off ON off.official_id = ? WHERE req.request_id = ?`, [req.user.id, id]);
+    if (!row) return res.status(404).json({ error: 'Request not found.' });
+    if (status === 'Waiting for Printing' && req.user.role !== 'Admin' && !row.can_review)
+        return res.status(403).json({ error: 'Review permission is required.' });
+    if (!previous.includes(row.status)) return res.status(409).json({ error: 'The request is no longer at this step.' });
+    if (status === 'Released' && (!row.or_number || typeof orNumber !== 'string' || row.or_number.toUpperCase() !== orNumber.trim().toUpperCase()))
+        return res.status(400).json({ error: 'Enter the official receipt issued for this request.' });
+    if (status === 'Released') {
+        const [conflicts] = await pool.query('SELECT request_id FROM Document_RequestTable WHERE or_number = ? AND request_id <> ? LIMIT 1', [row.or_number, id]);
+        if (conflicts.length) return res.status(409).json({ error: 'This receipt is linked to multiple requests. Ask the cashier to reconcile it before release.' });
+    }
+    const [update] = await pool.query(`UPDATE Document_RequestTable r
+        LEFT JOIN Queue_ManagementTable q ON q.request_id = r.request_id
+        SET r.status = ?, r.processed_by = ?, q.service_status = IF(? = 'Released', 'Completed', q.service_status)
+        WHERE r.request_id = ? AND r.status = ?`, [status, req.user.id, status, id, row.status]);
+    if (!update.affectedRows) return res.status(409).json({ error: 'The request changed. Refresh the queue.' });
+    db.query('INSERT INTO audits_logstable (user_id, action_type, details) VALUES (?, ?, ?)',
+        [req.user.id, 'Process Document', `Request #${id} (${row.doc_name}): ${status}`],
+        err => { if (err) console.error('Could not log request status:', err.code); });
+    if (row.email_address) sendNotificationEmail(row.email_address, 'Barangay document update', `Your request for ${row.doc_name} is now marked ${status}.`);
+    res.json({ message: `Status successfully changed to ${status}` });
 });
-// GET: Fetch all data needed to print a specific document
+
 router.get('/print-data/:id', (req, res) => {
     const sql = `
-        SELECT req.request_id, req.date_requested, req.purpose, req.requested_for_others, req.requested_for_name,
+        SELECT req.request_id, req.status, req.date_requested, req.purpose, req.requested_for_others, req.requested_for_name,
                res.first_name, res.last_name, res.middle_name, res.addres_street, res.civil_status,
                doc.doc_name, doc.base_fee
         FROM Document_RequestTable req
@@ -233,7 +144,7 @@ router.get('/print-data/:id', (req, res) => {
             if (!capErr && capRes.length > 0) {
                 docData.captain_name = capRes[0].full_name;
             } else {
-                docData.captain_name = 'JUAN DELA CRUZ'; // Fallback
+                docData.captain_name = null;
             }
             res.json(docData);
         });
@@ -248,7 +159,7 @@ router.put('/reject/:id', (req, res) => {
 
     // 1. Fetch names, requirement_file, and authorization_proof for the log and cleanup
     const nameSql = `
-        SELECT res.first_name, res.last_name, res.email_address, doc.doc_name, off.full_name as staff_name, req.requirement_file, req.authorization_proof
+        SELECT res.first_name, res.last_name, res.email_address, doc.doc_name, off.full_name as staff_name, req.requirement_file, req.authorization_proof, off.can_review
         FROM Document_RequestTable req
         JOIN Resident_ProfileTable res ON req.resident_id = res.resident_id
         JOIN Document_TemplateTable doc ON req.doc_type_id = doc.doc_type_id
@@ -260,15 +171,19 @@ router.put('/reject/:id', (req, res) => {
         const residentName = nameRes.length > 0 ? `${nameRes[0].first_name} ${nameRes[0].last_name}` : 'Unknown Resident';
         const docName = nameRes.length > 0 ? nameRes[0].doc_name : 'Document';
         const staffName = nameRes.length > 0 && nameRes[0].staff_name ? nameRes[0].staff_name : 'Staff';
+        if (!nameRes.length) return res.status(404).json({ error: 'Request not found.' });
+        if (req.user.role !== 'Admin' && !nameRes[0].can_review) return res.status(403).json({ error: 'Review permission is required.' });
+        if (typeof reason !== 'string' || !reason.trim() || reason.length > 255) return res.status(400).json({ error: 'Enter a rejection reason of up to 255 characters.' });
         const requirementFile = nameRes.length > 0 ? nameRes[0].requirement_file : null;
         const authorizationProof = nameRes.length > 0 ? nameRes[0].authorization_proof : null;
 
         // 2. Change the status to Rejected
-        const sql = `UPDATE Document_RequestTable SET status = 'Rejected', remarks = ? WHERE request_id = ?`;
+        const sql = `UPDATE Document_RequestTable SET status = 'Rejected', remarks = ? WHERE request_id = ? AND status = 'Pending'`;
         
         db.query(sql, [reason, requestId], (err, result) => {
             if (err) return res.status(500).json({ error: "Database error" });
 
+            if (!result.affectedRows) return res.status(409).json({ error: 'This request is no longer pending.' });
             // 3. Garbage Collection: Delete physical files from the server
             if (requirementFile) {
                 const filePath = path.join(process.cwd(), requirementFile);
@@ -307,7 +222,7 @@ router.put('/no-show/:id', (req, res) => {
 
     // 1. Fetch names for the log
     const nameSql = `
-        SELECT res.first_name, res.last_name, doc.doc_name, off.full_name as staff_name
+        SELECT res.first_name, res.last_name, res.email_address, doc.doc_name, off.full_name as staff_name
         FROM Document_RequestTable req
         JOIN Resident_ProfileTable res ON req.resident_id = res.resident_id
         JOIN Document_TemplateTable doc ON req.doc_type_id = doc.doc_type_id
@@ -321,11 +236,12 @@ router.put('/no-show/:id', (req, res) => {
         const staffName = nameRes.length > 0 && nameRes[0].staff_name ? nameRes[0].staff_name : 'Staff';
 
         // 2. Change the status to Cancelled and add a remark
-        const sql = `UPDATE Document_RequestTable SET status = 'Cancelled', remarks = 'Forfeited (No-Show)' WHERE request_id = ?`;
+        const sql = `UPDATE Document_RequestTable SET status = 'Cancelled', remarks = 'Forfeited (No-Show)' WHERE request_id = ? AND status = 'Ready for Pickup' AND or_number IS NULL AND pick_up_date < DATE(UTC_TIMESTAMP() + INTERVAL 8 HOUR)`;
         
         db.query(sql, [requestId], (err, result) => {
             if (err) return res.status(500).json({ error: "Database error" });
 
+            if (!result.affectedRows) return res.status(409).json({ error: 'This request is not eligible for forfeiture.' });
             // 3. Log this specific action
             const logSql = `INSERT INTO audits_logstable (user_id, action_type, details) VALUES (?, ?, ?)`;
             const logDetails = `Staff ${staffName} marked ${docName} Request #${requestId} as No-Show for Resident ${residentName}.`;
@@ -369,7 +285,7 @@ router.get('/receipt/:requestId', (req, res) => {
 // GET: Fetch all completed, rejected, or cancelled document records
 router.get('/document-records', (req, res) => {
     const sql = `
-        SELECT req.request_id, req.status, req.date_requested, req.purpose, req.remarks, req.or_number, req.requested_for_others, req.requested_for_name,
+        SELECT req.request_id, req.status, req.pick_up_date, req.date_requested, req.purpose, req.remarks, req.or_number, req.requested_for_others, req.requested_for_name,
                res.first_name, res.last_name, 
                doc.doc_name, q.daily_sequence_no
         FROM Document_RequestTable req
@@ -401,7 +317,7 @@ router.get('/dashboard-stats', (req, res) => {
     // Count only active requests for the staff view
     db.query(`SELECT 
         (SELECT COUNT(*) FROM Document_RequestTable WHERE status = 'Pending') as pending,
-        (SELECT COUNT(*) FROM Document_RequestTable WHERE status = 'Ready to Print') as ready,
+        (SELECT COUNT(*) FROM Document_RequestTable WHERE status IN ('Waiting for Printing','Ready to Print')) as ready,
         (SELECT COUNT(*) FROM Document_RequestTable WHERE status = 'Released') as released`, 
     (err, results) => {
         if (err) return res.status(500).json({ error: "Database error" });

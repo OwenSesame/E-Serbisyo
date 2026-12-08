@@ -50,12 +50,12 @@ const fetchRequestsAndSync = async () => {
   if (!staffId) return
 
   try {
-    const profileRes = await axios.get(`http://localhost:5000/api/staff/profile/${staffId}`)
+    const profileRes = await axios.get(`/api/staff/profile/${staffId}`)
     const currentPermission = Number(profileRes.data.can_review) === 1
     canReview.value = currentPermission
     localStorage.setItem('canReview', profileRes.data.can_review)
 
-    const response = await axios.get('http://localhost:5000/api/staff/pending-requests')
+    const response = await axios.get('/api/staff/pending-requests')
     readyRequests.value = response.data.filter(req => 
       ['Waiting for Printing', 'Ready to Print', 'Ready for Pickup'].includes(req.status)
     )
@@ -126,7 +126,7 @@ const handleConfirmPayment = async () => {
 
   isProcessingPayment.value = true
   try {
-    const res = await axios.put(`http://localhost:5000/api/staff/generate-or/${selectedPaymentReq.value.request_id}`, {
+    const res = await axios.put(`/api/staff/generate-or/${selectedPaymentReq.value.request_id}`, {
       official_id: staffId,
       orNumber: paymentOrInput.value.trim().toUpperCase()
     })
@@ -171,7 +171,7 @@ const triggerFinalRelease = () => {
 const handleFinalizeRelease = async () => {
   const staffId = localStorage.getItem('userId')
   try {
-    await axios.put(`http://localhost:5000/api/staff/update-status/${previewRequestId.value}`, { 
+    await axios.put(`/api/staff/update-status/${previewRequestId.value}`, {
         status: 'Released', 
         official_id: staffId,
         orNumber: previewOrNumber.value
@@ -262,7 +262,7 @@ const enforceUppercaseOR = (e, targetRef) => {
                 <span class="text-xs text-green-600 font-bold">Fee: ₱{{ req.base_fee || 0 }}</span>
               </td>
               <td class="py-4 px-6">
-                <span v-if="req.status === 'Waiting for Printing'" class="px-3 py-1.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                <span v-if="['Waiting for Printing', 'Ready to Print'].includes(req.status)" class="px-3 py-1.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">
                   🖨️ Needs Printing
                 </span>
                 <span v-else-if="req.or_number" class="px-3 py-1.5 rounded-full text-xs font-bold bg-green-100 text-green-800 border border-green-200">
@@ -275,7 +275,7 @@ const enforceUppercaseOR = (e, targetRef) => {
               <td class="py-4 px-6">
                 <div class="flex flex-col gap-2">
                   <button 
-                    v-if="req.status === 'Waiting for Printing'"
+                    v-if="['Waiting for Printing', 'Ready to Print'].includes(req.status)"
                     @click="router.push(`/print/${req.request_id}`)"
                     class="py-2 px-4 bg-brand-blue text-white rounded-lg font-bold text-xs hover:bg-brand-light-blue transition-colors shadow-sm cursor-pointer border-none"
                   >

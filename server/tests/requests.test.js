@@ -2,6 +2,7 @@ import { jest } from '@jest/globals';
 import request from 'supertest';
 import app from '../server.js';
 import db from '../db.js';
+import { bookingDates } from '../utils/bookingDates.js';
 import jwt from 'jsonwebtoken';
 // No ESM unsupported jest.mocks
 
@@ -19,6 +20,14 @@ describe('Requests Routes (BR4)', () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
+        const connection = {
+            beginTransaction: jest.fn(), commit: jest.fn(), rollback: jest.fn(), release: jest.fn(),
+            query: async (sql, params) => {
+                if (sql.startsWith('SELECT GET_LOCK')) return [[{ acquired: 1 }]];
+                return [await new Promise((resolve, reject) => db.query(sql, params, (err, rows) => err ? reject(err) : resolve(rows)))];
+            }
+        };
+        db.promise = () => ({ getConnection: async () => connection });
     });
 
     it('should reject document submission if there is an active request (BR4)', async () => {
@@ -29,6 +38,7 @@ describe('Requests Routes (BR4)', () => {
                 // Return an active request to trigger the anti-spam error
                 return cb(null, [{ request_id: 101 }]); 
             }
+            if (sql.includes('SELECT res.first_name')) return cb(null, [{ doc_name: 'Clearance' }]);
             cb(null, []);
         });
 
@@ -40,7 +50,7 @@ describe('Requests Routes (BR4)', () => {
             .send({
                 doc_type_id: 1,
                 purpose: 'Employment',
-                scheduled_date: '2026-10-15'
+                scheduled_date: bookingDates()[0].date
             });
 
         expect(response.status).toBe(403);
@@ -58,15 +68,8 @@ describe('Requests Routes (BR4)', () => {
                 // Name resolution mock
                 return cb(null, [{ first_name: 'Test', last_name: 'Resident', doc_name: 'Barangay Clearance' }]);
             }
-            if (sql.includes('SELECT setting_value FROM system_settingstable')) {
-                return cb(null, [{ setting_value: 50 }]); // Default daily limit
-            }
-            if (sql.includes('SELECT document_limit FROM Date_Specific_LimitsTable')) {
-                return cb(null, []); // No specific limit
-            }
-            if (sql.includes('SELECT COUNT(*) as totalScheduled')) {
-                return cb(null, [{ totalScheduled: 5 }]); // Only 5 people in queue today
-            }
+            if (sql.includes('AS dayLimit')) return cb(null, [{ dayLimit: 50, booked: 5 }]);
+            if (sql.includes('AS nextNumber')) return cb(null, [{ nextNumber: 6 }]);
             if (sql.includes('INSERT INTO Document_RequestTable')) {
                 return cb(null, { insertId: 200 });
             }
@@ -87,10 +90,9 @@ describe('Requests Routes (BR4)', () => {
             .send({
                 doc_type_id: 1,
                 purpose: 'Employment',
-                scheduled_date: '2026-10-15' // Ensure this is not a Sunday depending on the test year
+                scheduled_date: bookingDates()[0].date
             });
 
-        // 2026-10-15 is a Thursday, so it should pass the Sunday check.
         expect(response.status).toBe(200);
         expect(response.body.message).toBe('Application submitted successfully');
         expect(response.body.queue_number).toBe(6); // 5 existing + 1
@@ -105,15 +107,7 @@ describe('Requests Routes (BR4)', () => {
             if (sql.includes('SELECT res.first_name')) {
                 return cb(null, [{ first_name: 'Test', last_name: 'Resident', doc_name: 'Barangay Clearance' }]);
             }
-            if (sql.includes('SELECT setting_value FROM system_settingstable')) {
-                return cb(null, [{ setting_value: 10 }]); // Limit is 10
-            }
-            if (sql.includes('SELECT document_limit FROM Date_Specific_LimitsTable')) {
-                return cb(null, []); 
-            }
-            if (sql.includes('SELECT COUNT(*) as totalScheduled')) {
-                return cb(null, [{ totalScheduled: 10 }]); // 10 people in queue already
-            }
+            if (sql.includes('AS dayLimit')) return cb(null, [{ dayLimit: 10, booked: 10 }]);
             cb(null, []);
         });
 
@@ -125,7 +119,7 @@ describe('Requests Routes (BR4)', () => {
             .send({
                 doc_type_id: 1,
                 purpose: 'Employment',
-                scheduled_date: '2026-10-15'
+                scheduled_date: bookingDates()[0].date
             });
 
         expect(response.status).toBe(403);
@@ -140,7 +134,7 @@ describe('Requests Routes (BR4)', () => {
             .set('Authorization', `Bearer ${token}`)
             .field('doc_type_id', 1)
             .field('purpose', 'Employment')
-            .field('scheduled_date', '2026-10-15')
+            .field('scheduled_date', bookingDates()[0].date)
             .field('requested_for_others', 'true')
             .attach('authorization_proof', Buffer.from('fake auth proof'), 'auth.png');
 
@@ -156,7 +150,7 @@ describe('Requests Routes (BR4)', () => {
             .set('Authorization', `Bearer ${token}`)
             .field('doc_type_id', 1)
             .field('purpose', 'Employment')
-            .field('scheduled_date', '2026-10-15')
+            .field('scheduled_date', bookingDates()[0].date)
             .field('requested_for_others', 'true')
             .field('requested_for_name', 'Maria Dela Cruz');
 

@@ -19,15 +19,15 @@ const fetchDataAndSync = async () => {
   if (!staffId) return
   
   try {
-    const profileRes = await axios.get(`http://localhost:5000/api/staff/profile/${staffId}`)
+    const profileRes = await axios.get(`/api/staff/profile/${staffId}`)
     const currentPermission = Number(profileRes.data.can_review) === 1
     canReview.value = currentPermission
     localStorage.setItem('canReview', profileRes.data.can_review)
 
-    const recordsRes = await axios.get('http://localhost:5000/api/staff/document-records')
+    const recordsRes = await axios.get('/api/staff/document-records')
     records.value = recordsRes.data
 
-    const requestsRes = await axios.get('http://localhost:5000/api/staff/pending-requests')
+    const requestsRes = await axios.get('/api/staff/pending-requests')
     counts.value = {
       pending: requestsRes.data.filter(req => req.status === 'Pending').length,
       ready: requestsRes.data.filter(req => req.status === 'Ready to Print').length

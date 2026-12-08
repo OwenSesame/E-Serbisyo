@@ -2,70 +2,39 @@
 import { useRouter } from 'vue-router'
 
 const router = useRouter()
-
-const props = defineProps({
-  activeMenu: {
-    type: String,
-    default: 'Dashboard'
-  }
-})
-
-const handleLogout = () => {
+const links = [
+  { to: '/resident-dashboard', label: 'My requests', icon: 'M3 11 12 3l9 8v9H3z M9 20v-7h6v7' },
+  { to: '/document-request', label: 'Request a document', icon: 'M5 3h9l5 5v13H5z M14 3v6h5 M8 14h8 M8 17h6' },
+  { to: '/profile', label: 'Profile', icon: 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21v-2a8 8 0 0 1 16 0v2' }
+]
+function logout() {
   localStorage.clear()
   router.push('/')
 }
 </script>
-
 <template>
-  <div class="hidden md:flex flex-col w-[260px] bg-brand-blue text-white sticky top-0 h-screen shadow-lg z-10 shrink-0">
-    <div class="flex-1">
-      <div class="p-6 flex items-center gap-3">
-        <div class="w-8 h-8 bg-white rounded flex items-center justify-center text-brand-blue font-bold text-xl shadow-sm">
-          🏘️
-        </div>
-        <div>
-          <h2 class="font-bold text-lg m-0 leading-tight">Resident Portal</h2>
-          <p class="text-xs text-blue-200 m-0 uppercase tracking-widest font-semibold">E-Services</p>
-        </div>
-      </div>
-      
-      <div class="mt-4 flex flex-col">
-        <div 
-          class="sidebar-nav-item group" 
-          :class="{ 'active': activeMenu === 'Dashboard' }"
-          @click="router.push('/resident-dashboard')"
-        >
-          <span class="mr-3 text-lg">📊</span>
-          Dashboard
-        </div>
-        
-        <div 
-          class="sidebar-nav-item group"
-          :class="{ 'active': activeMenu === 'Request Document' }"
-          @click="router.push('/document-request')"
-        >
-          <span class="mr-3 text-lg">📄</span>
-          Request Document
-        </div>
-        
-        <div 
-          class="sidebar-nav-item group"
-          :class="{ 'active': activeMenu === 'Profile Settings' }"
-          @click="router.push('/profile')"
-        >
-          <span class="mr-3 text-lg">👤</span>
-          Profile Settings
-        </div>
-      </div>
-    </div>
-    
-    <div class="hidden md:block mb-6 px-4">
-      <div class="flex items-center p-3 rounded-lg border border-white/20 hover:bg-white/10 transition-colors cursor-pointer group" @click="handleLogout">
-        <div class="w-8 h-8 rounded bg-white/10 flex items-center justify-center mr-3 group-hover:bg-red-500 transition-colors">
-          <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path></svg>
-        </div>
-        <span class="font-bold text-sm">Logout Account</span>
-      </div>
-    </div>
-  </div>
+  <nav aria-label="Resident navigation" class="resident-nav">
+    <div class="nav-brand"><img src="/favicon.svg" alt="" width="36" height="36"><strong>Barangay Fortune</strong></div>
+    <RouterLink v-for="link in links" :key="link.to" :to="link.to">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path :d="link.icon"/></svg>{{ link.label }}
+    </RouterLink>
+    <button type="button" @click="logout">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H4v16h6 M9 12h12m-5-5 5 5-5 5"/></svg>Sign out
+    </button>
+  </nav>
 </template>
+<style scoped>
+.resident-nav { position: sticky; top: 0; display: flex; flex-direction: column; flex: 0 0 clamp(11rem,19vw,16rem); height: 100dvh; padding: 1.1rem .65rem; background: #102d46; color: #eef4fa; z-index: 10; }
+.nav-brand,.resident-nav a,.resident-nav button { display: flex; align-items: center; gap: .7rem; }
+.nav-brand { padding: .65rem; margin-bottom: 2rem; }
+.resident-nav a,.resident-nav button { padding: .85rem; border-radius: .5rem; font-size: .92rem; font-weight: 600; cursor: pointer; }
+.resident-nav a:hover,.resident-nav button:hover { background: #204560; }
+.resident-nav a.router-link-active { background: #29516b; color: #ffe1a5; }
+.resident-nav button { margin-top: auto; }
+.resident-nav svg { width: 1.25rem; height: 1.25rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+@media(max-width: 767px) {
+  .resident-nav { position: fixed; inset: auto 0 0; flex-direction: row; height: auto; padding: .25rem .25rem calc(.25rem + env(safe-area-inset-bottom)); }
+  .nav-brand { display: none; }
+  .resident-nav a,.resident-nav button { flex: 1; flex-direction: column; justify-content: center; gap: .25rem; padding: .25rem; min-height: 52px; font-size: .7rem; line-height: 1.2; text-align: center; margin: 0; }
+}
+</style>

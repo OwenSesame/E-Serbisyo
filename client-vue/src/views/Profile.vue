@@ -3,7 +3,6 @@ import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import axios from 'axios'
 import ResidentSidebar from '../components/ResidentSidebar.vue'
-import ResidentBottomNav from '../components/ResidentBottomNav.vue'
 import { useToast } from '../composables/useToast'
 
 const router = useRouter()
@@ -25,7 +24,7 @@ onMounted(async () => {
     const myId = localStorage.getItem('userId')
     if (!myId) return router.push('/')
 
-    const response = await axios.get(`http://localhost:5000/api/auth/profile/${myId}`)
+    const response = await axios.get(`/api/auth/profile/${myId}`)
     profile.value = response.data
   } catch (error) {
     console.error("Failed to load profile", error)
@@ -35,7 +34,7 @@ onMounted(async () => {
 const handleUpdate = async () => {
   try {
     const myId = localStorage.getItem('userId')
-    await axios.put(`http://localhost:5000/api/auth/profile/update/${myId}`, {
+    await axios.put(`/api/auth/profile/update/${myId}`, {
       contact_number: profile.value.contact_number,
       addres_street: profile.value.addres_street
     })
@@ -52,7 +51,7 @@ const handlePasswordChange = async () => {
   
   try {
     const myId = localStorage.getItem('userId')
-    const response = await axios.put(`http://localhost:5000/api/auth/profile/change-password/${myId}`, {
+    const response = await axios.put(`/api/auth/profile/change-password/${myId}`, {
       currentPassword: passwordForm.value.currentPassword,
       newPassword: passwordForm.value.newPassword
     })
@@ -69,9 +68,9 @@ const handlePasswordChange = async () => {
 </script>
 
 <template>
-  <div class="flex flex-col md:flex-row min-h-screen bg-brand-gray font-sans pb-[65px] md:pb-0">
+  <div class="flex flex-col md:flex-row min-h-screen bg-brand-gray font-sans pb-[calc(75px+env(safe-area-inset-bottom))] md:pb-0">
     
-    <ResidentSidebar activeMenu="Profile Settings" />
+    <ResidentSidebar />
 
     <div class="flex-1 p-5 md:p-10 flex justify-center overflow-y-auto w-full overflow-x-hidden">
       <div class="bg-white p-10 rounded-2xl shadow-sm border border-gray-200 w-full max-w-[600px] h-fit mb-10">
@@ -172,6 +171,6 @@ const handlePasswordChange = async () => {
       </div>
     </div>
 
-    <ResidentBottomNav />
+
   </div>
 </template>

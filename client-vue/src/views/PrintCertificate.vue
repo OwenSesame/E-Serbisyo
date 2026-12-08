@@ -17,7 +17,7 @@ const today = computed(() => {
 
 const fetchDocData = async () => {
   try {
-    const response = await axios.get(`http://localhost:5000/api/staff/print-data/${id}`)
+    const response = await axios.get(`/api/staff/print-data/${id}`)
     docData.value = response.data
   } catch (error) {
     console.error("Error fetching document data", error)
@@ -32,17 +32,20 @@ onMounted(() => {
 })
 
 const handlePrint = async () => {
+  window.print()
+  if (!['Waiting for Printing', 'Ready to Print'].includes(docData.value?.status)) return
+  if (!window.confirm('Did the document print successfully? Confirm to mark it ready for pickup.')) return
   try {
     const staffId = localStorage.getItem('userId')
-    await axios.put(`http://localhost:5000/api/staff/update-status/${id}`, { 
+    await axios.put(`/api/staff/update-status/${id}`, {
       status: 'Ready for Pickup', 
       official_id: staffId 
     })
+    docData.value.status = 'Ready for Pickup'
   } catch (error) {
     console.error("Failed to update status", error)
     toast.error("Failed to update status automatically.")
   }
-  window.print() 
 }
 
 const handleBack = () => {
@@ -61,6 +64,7 @@ const handleBack = () => {
       Loading Document...
     </div>
 
+    <div v-else-if="!docData" class="text-center p-6">Document unavailable. <button @click="handleBack">Back to queue</button></div>
     <template v-else>
       <div class="no-print max-w-[800px] mx-auto mb-5 flex justify-between bg-white px-5 py-4 rounded-lg shadow-sm font-sans">
         <button 
@@ -96,7 +100,7 @@ const handleBack = () => {
           <template v-if="docData.requested_for_others && docData.requested_for_name">
             <p class="indent-[40px] text-justify">
               This is to certify that <strong>{{ docData.requested_for_name }}</strong> is a bonafide resident of 
-              <strong> {{ docData.addres_street }}</strong>, Barangay Fortune, Baliwag, Bulacan.
+              Barangay Fortune, Baliwag, Bulacan.
             </p>
             <p class="indent-[40px] text-justify">
               Based on the records of this office, the aforementioned individual has no derogatory record 
@@ -109,7 +113,7 @@ const handleBack = () => {
           <template v-else>
             <p class="indent-[40px] text-justify">
               This is to certify that <strong>{{ docData.first_name }} {{ docData.middle_name ? docData.middle_name + ' ' : '' }}{{ docData.last_name }}</strong>, 
-              of legal age, <strong>{{ docData.civil_status || 'Single' }}</strong>, is a bonafide resident of 
+              <template v-if="docData.civil_status"><strong>{{ docData.civil_status }}</strong>, </template> is a bonafide resident of
               <strong> {{ docData.addres_street }}</strong>, Barangay Fortune, Baliwag, Bulacan.
             </p>
             <p class="indent-[40px] text-justify">
@@ -129,14 +133,14 @@ const handleBack = () => {
           <div class="text-center w-[300px]">
             <div class="border-b border-black h-[40px]"></div>
             <p class="mt-[5px] mb-0 font-bold text-[18px]">
-              {{ docData.captain_name ? docData.captain_name.toUpperCase() : 'JUAN DELA CRUZ' }}
+              {{ docData.captain_name?.toUpperCase() }}
             </p>
             <p class="m-0 text-[14px]">Punong Barangay</p>
           </div>
         </div>
 
         <div class="absolute bottom-[80px] left-[80px]">
-          <p class="m-0 text-[12px]">Fee Paid: ₱{{ docData.base_fee }}</p>
+          <p class="m-0 text-[12px]">Document fee: ₱{{ docData.base_fee }}</p>
           <p class="m-0 text-[12px]">Not Valid Without Official Dry Seal</p>
         </div>
       </div>

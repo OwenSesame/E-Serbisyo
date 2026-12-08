@@ -15,7 +15,7 @@ const handleReset = async () => {
   isLoading.value = true
 
   try {
-    const res = await axios.post('http://localhost:5000/api/auth/forgot-password', { email: email.value })
+    const res = await axios.post('/api/auth/forgot-password', { email: email.value })
     successMsg.value = res.data.message || 'Password reset link has been sent to your email.'
     email.value = ''
   } catch (err) {

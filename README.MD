@@ -34,7 +34,7 @@ barangay-fortune-system/
 
 ### 2. Quick Setup (Windows)
 
-Run [`install_dependencies.bat`](install_dependencies.bat) to install both backend and frontend dependencies (and generate `server/.env` from `server/.env.example` if missing). Then configure `server/.env` with your MySQL credentials and `JWT_SECRET`, and run [`start.bat`](start.bat) to launch both servers.
+Run [`install_dependencies.bat`](install_dependencies.bat) to install both backend and frontend dependencies (and generate `server/.env` from `server/.env.example` if missing). Then configure `server/.env` with your MySQL credentials and `JWT_SECRET`, and run [`start.bat`](start.bat) to build the frontend and launch the app.
 
 ### 3. Manual Setup
 
@@ -66,4 +66,4 @@ npm install
 npm run dev
 ```
 
-The frontend runs on Vite's dev server (default `http://localhost:5173`) and connects to the Express API on `http://localhost:5000`.
+Open `http://127.0.0.1:5000` for the frontend and API. When deploying the tunnel, set `PUBLIC_APP_URL=https://fortune-eserbisyo.ragetech.dev` in `server/.env` and restart the app so password reset emails use the public hostname.
