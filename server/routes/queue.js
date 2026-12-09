@@ -5,7 +5,7 @@ import db from '../db.js';
 const router = express.Router();
 
 // ROUTE 1: Get today's entire queue list (For the monitors and dashboards)
-router.get('/today', (req, res) => {
+router.get('/today', requireRole(['Staff', 'Admin']), (req, res) => {
     // Get today's date in YYYY-MM-DD format
     const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
     

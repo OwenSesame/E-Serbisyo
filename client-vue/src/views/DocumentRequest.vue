@@ -24,6 +24,7 @@ const isSubmitting = ref(false)
 const fileInput = ref(null)
 
 onBeforeRouteLeave((to, from, next) => {
+  if (!localStorage.getItem('token')) return next()
   if ((form.value.docType || form.value.purpose || form.value.scheduledDate || requirementFile.value) && !isSubmitting.value) {
     const answer = window.confirm('You have unsaved changes. Are you sure you want to leave?')
     if (answer) {

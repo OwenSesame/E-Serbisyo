@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, computed } from 'vue'
+import { ref, onUnmounted, onMounted, computed } from 'vue'
 import axios from 'axios'
 import AdminSidebar from '../components/AdminSidebar.vue'
 import ReceiptModal from '../components/ReceiptModal.vue'
@@ -29,7 +29,7 @@ const fetchCounts = async () => {
       axios.get('/api/admin/pending-residents')
     ])
     const pending = requestsRes.data.filter(req => req.status === 'Pending').length
-    const ready = requestsRes.data.filter(req => req.status === 'Ready to Print').length
+    const ready = requestsRes.data.filter(req => ['Waiting for Printing', 'Ready to Print', 'Ready for Pickup'].includes(req.status)).length
     const residentApprovals = residentsRes.data.length
     badgeCounts.value = { pending, ready, residentApprovals }
   } catch (error) {
@@ -37,21 +37,23 @@ const fetchCounts = async () => {
   }
 }
 
+let interval
+onUnmounted(() => clearInterval(interval))
+
 onMounted(() => {
   fetchLogs()
   fetchCounts()
-  const interval = setInterval(fetchCounts, 5000)
-  return () => clearInterval(interval)
+  interval = setInterval(fetchCounts, 5000)
 })
 
 const filteredLogs = computed(() => {
   return logs.value.filter(log => {
     const matchesSearch = 
       log.action_type.toLowerCase().includes(searchTerm.value.toLowerCase()) ||
-      log.details.toLowerCase().includes(searchTerm.value.toLowerCase()) ||
+      (log.details || '').toLowerCase().includes(searchTerm.value.toLowerCase()) ||
       (log.user_name && log.user_name.toLowerCase().includes(searchTerm.value.toLowerCase()))
     
-    const matchesDate = dateFilter.value === '' || log.timestamp.startsWith(dateFilter.value)
+    const matchesDate = dateFilter.value === '' || new Date(log.timestamp).toLocaleDateString('en-CA') === dateFilter.value
     
     return matchesSearch && matchesDate
   })
@@ -62,26 +64,24 @@ const exportToCSV = () => {
     toast.error("No logs to export.")
     return
   }
-  let csvContent = "data:text/csv;charset=utf-8,"
-  csvContent += "Timestamp,User,Action,Details\n"
-  filteredLogs.value.forEach(log => {
-    const date = new Date(log.timestamp).toLocaleString().replace(/,/g, '')
-    const user = log.user_name || 'System Admin'
-    const action = log.action_type
-    const details = log.details.replace(/,/g, ';')
-    csvContent += `${date},${user},${action},${details}\n`
-  })
-  const encodedUri = encodeURI(csvContent)
-  const link = document.createElement("a")
-  link.setAttribute("href", encodedUri)
-  link.setAttribute("download", "System_Audit_Logs.csv")
-  document.body.appendChild(link)
+  const rows = [['Timestamp', 'User', 'Action', 'Details'], ...filteredLogs.value.map(log => [
+    new Date(log.timestamp).toLocaleString(), log.user_name || 'System Admin', log.action_type, log.details
+  ])]
+  const csvCell = value => {
+    const text = String(value ?? '').replace(/^([=+@\-\t\r])/, "'$1")
+    return '"' + text.replaceAll('"', '""') + '"'
+  }
+  const csv = rows.map(row => row.map(csvCell).join(',')).join('\r\n')
+  const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'System_Audit_Logs.csv'
   link.click()
-  document.body.removeChild(link)
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 const openReceipt = (details) => {
-  const match = details.match(/Request #(\d+)/)
+  const match = details?.match(/request #(\d+)/i)
   if (match && match[1]) {
     receiptRequestId.value = match[1]
     showReceipt.value = true
@@ -171,7 +171,7 @@ const openReceipt = (details) => {
               </td>
               <td class="py-4 px-5 align-top text-gray-600 text-sm leading-relaxed break-words">
                 {{ log.details }}
-                <div v-if="log.details.includes('OR #')" class="mt-2.5">
+                <div v-if="log.details?.includes('OR #')" class="mt-2.5">
                   <button 
                     @click="openReceipt(log.details)"
                     class="px-3 py-1.5 bg-blue-500 text-white border-none rounded cursor-pointer text-[11px] font-bold hover:bg-blue-600 transition"

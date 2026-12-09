@@ -31,14 +31,16 @@ test('Booking, capacity, queue, payment and release on an isolated MySQL schema'
     // Use only schema definitions from the installation dump, never resident records.
     const dump = await readFile(new URL('../../database/barangay_system.sql', import.meta.url), 'utf8');
     for (const [ddl] of dump.matchAll(/^(?:CREATE TABLE|ALTER TABLE) [\s\S]*?;/gm)) await sql.query(ddl);
+    db.execute = pool.execute.bind(pool);
     db.query = pool.query.bind(pool);
     db.promise = () => sql;
     for (const id of [1, 2, 3]) {
         await sql.query(`INSERT INTO resident_profiletable
-            (resident_id,first_name,last_name,date_of_birth,addres_street,contact_number,email_address,password_hash)
-            VALUES (?,'Test','Resident','1990-01-01','Test','000',?,'unused')`, [id, id + '@example.invalid']);
+            (resident_id,first_name,last_name,date_of_birth,addres_street,contact_number,email_address,password_hash,account_status)
+            VALUES (?,'Test','Resident','1990-01-01','Test','000',?,'unused','Active')`, [id, id + '@example.invalid']);
     }
     await sql.query("INSERT INTO barangay_officialstable (official_id,username,role,password_hash,can_review) VALUES (1,'staff','Staff','unused',1)");
+    await sql.query("INSERT INTO barangay_officialstable (official_id,username,role,password_hash) VALUES (2,'admin','Admin','unused')");
     await sql.query("INSERT INTO document_templatetable (doc_type_id,doc_name) VALUES (1,'Test certificate')");
     const dates = await api.get('/api/requests/available-dates').expect(200);
     const day = dates.body[0].date;
@@ -77,6 +79,7 @@ test('Booking, capacity, queue, payment and release on an isolated MySQL schema'
     await put('reject/' + id,{reason:'Stale screen'}).expect(409);
     const history = await api.get('/api/requests/history/3').set('Authorization',auth('Resident',3)).expect(200);
     assert.equal(history.body[0].status,'Released');
+    await api.get('/api/queue/today').set('Authorization',auth('Resident',3)).expect(403);
     const queue = await api.get('/api/queue/today').set('Authorization',staff).expect(200);
     assert.equal(queue.body.length,0);
     const reads = [
@@ -85,7 +88,7 @@ test('Booking, capacity, queue, payment and release on an isolated MySQL schema'
         ['Resident', ['/auth/profile/1','/requests/latest/1','/requests/documents']]
     ];
     for (const [role, paths] of reads) {
-        for (const path of paths) await api.get('/api'+path).set('Authorization',auth(role,1)).expect(200);
+        for (const path of paths) await api.get('/api'+path).set('Authorization',auth(role,role === 'Admin' ? 2 : 1)).expect(200);
     }
     await sql.query('UPDATE document_templatetable SET requires_attachment=1 WHERE doc_type_id=1');
     await submit(1,dates.body[1].date).expect(400);
@@ -101,6 +104,19 @@ test('Booking, capacity, queue, payment and release on an isolated MySQL schema'
     await sql.query("UPDATE barangay_officialstable SET email_address=NULL WHERE official_id=1");
     await reset().expect(200);
     await reset().expect(400);
+    const administrator = auth('Admin',2);
+    await sql.query("UPDATE resident_profiletable SET account_status='Pending' WHERE resident_id=1");
+    await api.get('/api/auth/profile/1').set('Authorization',auth('Resident',1)).expect(401);
+    await api.put('/api/admin/approve-resident/1').set('Authorization',administrator).expect(200);
+    await api.put('/api/admin/reject-resident/1').set('Authorization',administrator).send({reason:'Stale review'}).expect(409);
+    await api.get('/api/auth/profile/1').set('Authorization',auth('Resident',1)).expect(200);
+    await api.put('/api/admin/accounts/update').set('Authorization',administrator).send({
+        id:1,account_type:'official',full_name:'Updated Staff',username:'renamed-staff'
+    }).expect(200);
+    const [[updatedStaff]] = await sql.query('SELECT username FROM barangay_officialstable WHERE official_id=1');
+    assert.equal(updatedStaff.username,'renamed-staff');
+    await api.put('/api/admin/staff/1/toggle-status').set('Authorization',administrator).send({status:'Suspended'}).expect(200);
+    await api.get('/api/staff/document-records').set('Authorization',staff).expect(401);
     await sql.query("CREATE TRIGGER simulate_queue_failure BEFORE INSERT ON queue_managementtable FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='test queue failure'");
     await submit(1, dates.body[1].date).expect(500);
     const [[counts]] = await sql.query('SELECT COUNT(*) AS n FROM document_requesttable');

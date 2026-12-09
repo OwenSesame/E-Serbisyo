@@ -1,3 +1,4 @@
+import db from '../db.js';
 import jwt from 'jsonwebtoken';
 
 /**
@@ -19,8 +20,16 @@ export const verifyToken = (req, res, next) => {
     // 2. Verify the token
     try {
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        req.user = decoded; // Contains { id, role, iat, exp }
-        next(); // Proceed to the next middleware or route handler
+        const resident = decoded.role === 'Resident';
+        const sql = resident
+            ? "SELECT resident_id FROM resident_profiletable WHERE resident_id = ? AND account_status = 'Active'"
+            : "SELECT official_id FROM barangay_officialstable WHERE official_id = ? AND role = ? AND account_status = 'Active'";
+        db.execute(sql, resident ? [decoded.id] : [decoded.id, decoded.role], (err, accounts) => {
+            if (err) return next(err);
+            if (!accounts.length) return res.status(401).json({ error: 'This session is no longer active. Please sign in again.' });
+            req.user = decoded;
+            next();
+        }); // Proceed to the next middleware or route handler
     } catch (error) {
         if (error.name === 'TokenExpiredError') {
             return res.status(401).json({ error: "Session expired. Please log in again." });

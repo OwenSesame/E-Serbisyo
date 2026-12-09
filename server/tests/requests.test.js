@@ -19,6 +19,7 @@ describe('Requests Routes (BR4)', () => {
     });
 
     beforeEach(() => {
+        db.execute = (_sql, _params, callback) => callback(null, [{ id: 1 }]);
         jest.clearAllMocks();
         const connection = {
             beginTransaction: jest.fn(), commit: jest.fn(), rollback: jest.fn(), release: jest.fn(),

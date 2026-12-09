@@ -1,13 +1,17 @@
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, ref, onMounted, onUnmounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import axios from 'axios'
 import AdminSidebar from '../components/AdminSidebar.vue'
 import { useToast } from '../composables/useToast'
 
 const toast = useToast()
 const route = useRoute()
-const activeTab = ref(route.query.tab === 'residents' ? 'Residents' : 'Staff')
+const router = useRouter()
+const activeTab = computed({
+  get: () => route.query.tab === 'residents' ? 'Residents' : 'Staff',
+  set: value => router.replace({ query: { ...route.query, tab: value.toLowerCase() } })
+})
 const staffList = ref([])
 const residentList = ref([])
 const badgeCounts = ref({ pending: 0, ready: 0, residentApprovals: 0 })
@@ -58,7 +62,7 @@ const fetchCounts = async () => {
       axios.get('/api/admin/pending-residents')
     ])
     const pending = requestsRes.data.filter(req => req.status === 'Pending').length
-    const ready = requestsRes.data.filter(req => req.status === 'Ready to Print').length
+    const ready = requestsRes.data.filter(req => ['Waiting for Printing', 'Ready to Print', 'Ready for Pickup'].includes(req.status)).length
     const residentApprovals = residentsRes.data.length
     badgeCounts.value = { pending, ready, residentApprovals }
   } catch (error) {
@@ -104,7 +108,7 @@ const handleUpdateAccount = async () => {
     fetchData()
     toast.success("Account information updated successfully!")
   } catch (error) {
-    toast.error("Error updating account details.")
+    toast.error(error.response?.data?.error || "Error updating account details.")
   }
 }
 
@@ -147,7 +151,7 @@ const openEditModal = (user) => {
     isOpen: true,
     id: user.id,
     type: user.account_type,
-    full_name: user.full_name || '',
+    full_name: user.name || user.full_name || '',
     username: user.username || '',
     first_name: user.first_name || '',
     last_name: user.last_name || '',

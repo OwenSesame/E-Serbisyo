@@ -30,7 +30,7 @@ const fetchDataAndSync = async () => {
     const requestsRes = await axios.get('/api/staff/pending-requests')
     counts.value = {
       pending: requestsRes.data.filter(req => req.status === 'Pending').length,
-      ready: requestsRes.data.filter(req => req.status === 'Ready to Print').length
+      ready: requestsRes.data.filter(req => ['Waiting for Printing', 'Ready to Print', 'Ready for Pickup'].includes(req.status)).length
     }
   } catch (error) {
     console.error("Failed to fetch data", error)

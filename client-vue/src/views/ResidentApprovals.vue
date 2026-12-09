@@ -31,7 +31,7 @@ const fetchCounts = async () => {
       axios.get('/api/admin/pending-residents')
     ])
     const pending = requestsRes.data.filter(req => req.status === 'Pending').length
-    const ready = requestsRes.data.filter(req => req.status === 'Ready to Print').length
+    const ready = requestsRes.data.filter(req => ['Waiting for Printing', 'Ready to Print', 'Ready for Pickup'].includes(req.status)).length
     const residentApprovals = residentsRes.data.length
     badgeCounts.value = { pending, ready, residentApprovals }
   } catch (error) {
@@ -53,11 +53,12 @@ const handleApprove = async (residentId) => {
   try {
     await axios.put(`/api/admin/approve-resident/${residentId}`)
     pendingResidents.value = pendingResidents.value.filter(r => r.resident_id !== residentId)
-    toast.success("Resident approved successfully! An email notification has been sent.")
+    toast.success("Resident approved successfully!")
     fetchCounts()
   } catch (error) {
     console.error(error)
-    toast.error("Error approving resident.")
+    if (error.response?.status === 409) { fetchPendingResidents(); fetchCounts() }
+    toast.error(error.response?.data?.error || "Error approving resident.")
   }
 }
 
@@ -68,11 +69,12 @@ const handleReject = async (residentId) => {
   try {
     await axios.put(`/api/admin/reject-resident/${residentId}`, { reason })
     pendingResidents.value = pendingResidents.value.filter(r => r.resident_id !== residentId)
-    toast.success("Resident rejected. An email notification has been sent.")
+    toast.success("Resident rejected.")
     fetchCounts()
   } catch (error) {
     console.error(error)
-    toast.error("Error rejecting resident.")
+    if (error.response?.status === 409) { fetchPendingResidents(); fetchCounts() }
+    toast.error(error.response?.data?.error || "Error rejecting resident.")
   }
 }
 </script>

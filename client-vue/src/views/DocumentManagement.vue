@@ -29,7 +29,7 @@ const fetchCounts = async () => {
       axios.get('/api/admin/pending-residents')
     ])
     const pending = requestsRes.data.filter(req => req.status === 'Pending').length
-    const ready = requestsRes.data.filter(req => req.status === 'Ready to Print').length
+    const ready = requestsRes.data.filter(req => ['Waiting for Printing', 'Ready to Print', 'Ready for Pickup'].includes(req.status)).length
     const residentApprovals = residentsRes.data.length
     badgeCounts.value = { pending, ready, residentApprovals }
   } catch (error) {

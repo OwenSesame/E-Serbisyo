@@ -100,7 +100,7 @@ router.get('/accounts', (req, res) => {
 
 // PUT: Update Account Details and Record in Audit Log
 router.put('/accounts/update', (req, res) => {
-    const { id, account_type, full_name, first_name, last_name, contact_number, email_address } = req.body;
+    const { id, account_type, full_name, username, first_name, last_name, contact_number, email_address } = req.body;
     const adminId = req.user.id; 
     
     // Determine the name for the log entry
@@ -110,14 +110,17 @@ router.put('/accounts/update', (req, res) => {
     let params = [];
 
     if (account_type === 'official') {
-        sql = "UPDATE barangay_officialstable SET full_name = ? WHERE official_id = ?";
-        params = [full_name, id];
+        if (username !== undefined && (typeof username !== 'string' || !username.trim()))
+            return res.status(400).json({ error: 'Enter a username.' });
+        sql = "UPDATE barangay_officialstable SET full_name = ?, username = COALESCE(?,username) WHERE official_id = ?";
+        params = [full_name, username?.trim() ?? null, id];
     } else {
         sql = "UPDATE resident_profiletable SET first_name = ?, last_name = ?, contact_number = ?, email_address = ? WHERE resident_id = ?";
         params = [first_name, last_name, contact_number, email_address, id];
     }
 
     db.query(sql, params, (err) => {
+        if (err?.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'This username or email is already in use.' });
         if (err) return res.status(500).json({ error: "Database error" });
 
         // LOG THE ACTION
@@ -311,8 +314,9 @@ router.put('/approve-resident/:id', (req, res) => {
     const residentId = req.params.id;
     const adminId = req.user.id; 
 
-    db.query("UPDATE resident_profiletable SET account_status = 'Active' WHERE resident_id = ?", [residentId], (err, updateRes) => {
+    db.query("UPDATE resident_profiletable SET account_status = 'Active' WHERE resident_id = ? AND account_status = 'Pending'", [residentId], (err, updateRes) => {
         if (err) return res.status(500).json({ error: "Database error" });
+        if (!updateRes.affectedRows) return res.status(409).json({ error: "This registration is no longer pending." });
 
         recordLog(adminId, "Account Approval", `Approved resident registration for ID: ${residentId}`);
         
@@ -346,8 +350,9 @@ router.put('/reject-resident/:id', (req, res) => {
         const user = results[0];
         
         // 2. Update status to Rejected
-        db.query("UPDATE resident_profiletable SET account_status = 'Rejected' WHERE resident_id = ?", [residentId], (err, updateRes) => {
+        db.query("UPDATE resident_profiletable SET account_status = 'Rejected' WHERE resident_id = ? AND account_status = 'Pending'", [residentId], (err, updateRes) => {
             if (err) return res.status(500).json({ error: "Database error" });
+        if (!updateRes.affectedRows) return res.status(409).json({ error: "This registration is no longer pending." });
 
             // 3. Garbage Collection: Delete ID proof image from server
             if (user.id_proof_image) {

@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onUnmounted, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import axios from 'axios'
 import AdminSidebar from '../components/AdminSidebar.vue'
@@ -36,13 +36,16 @@ const fetchCounts = async () => {
       axios.get('/api/admin/pending-residents')
     ])
     const pending = requestsRes.data.filter(req => req.status === 'Pending').length
-    const ready = requestsRes.data.filter(req => req.status === 'Ready to Print').length
+    const ready = requestsRes.data.filter(req => ['Waiting for Printing', 'Ready to Print', 'Ready for Pickup'].includes(req.status)).length
     const residentApprovals = residentsRes.data.length
     badgeCounts.value = { pending, ready, residentApprovals }
   } catch (error) {
     console.error("Failed to fetch notification counts", error)
   }
 }
+
+let interval
+onUnmounted(() => clearInterval(interval))
 
 onMounted(() => {
   const role = localStorage.getItem('role')
@@ -52,7 +55,7 @@ onMounted(() => {
   }
   fetchData()
   fetchCounts()
-  setInterval(fetchCounts, 5000)
+  interval = setInterval(fetchCounts, 5000)
 })
 
 const handleUpdateDefault = async () => {

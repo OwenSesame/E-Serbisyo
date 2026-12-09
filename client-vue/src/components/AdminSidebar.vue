@@ -42,13 +42,13 @@ const handleLogout = () => {
   <!-- Sidebar Container -->
   <div 
     :class="[
-      'w-[260px] bg-brand-blue text-white flex flex-col justify-between h-screen shadow-2xl md:shadow-lg shrink-0 transition-transform duration-300 z-[120]',
+      'w-[min(260px,85vw)] md:w-[clamp(13.5rem,19vw,16.25rem)] bg-brand-blue text-white flex flex-col h-dvh overflow-hidden shadow-2xl md:shadow-lg shrink-0 transition-transform duration-300 z-[120]',
       'fixed top-0 left-0 md:sticky md:translate-x-0',
       isMobileOpen ? 'translate-x-0' : '-translate-x-full'
     ]"
   >
-    <div>
-      <div class="p-6 flex items-center gap-3">
+    <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div class="p-4 xl:p-6 flex items-center gap-3">
         <div class="w-8 h-8 bg-white rounded flex items-center justify-center text-brand-blue shrink-0">
           <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 1.944A11.954 11.954 0 012.166 5C2.056 5.649 2 6.319 2 7c0 5.225 3.34 9.67 8 11.317C14.66 16.67 18 12.225 18 7c0-.682-.057-1.35-.166-2.001A11.954 11.954 0 0110 1.944zM11 14a1 1 0 11-2 0 1 1 0 012 0zm0-7a1 1 0 10-2 0v3a1 1 0 102 0V7z" clip-rule="evenodd"></path></svg>
         </div>
@@ -139,14 +139,14 @@ const handleLogout = () => {
       </div>
     </div>
     
-    <div class="mb-6 px-4">
+    <div class="shrink-0 border-t border-white/20 p-3">
       <PersonnelPassword />
-      <div class="flex items-center p-3 rounded-lg border border-white/20 hover:bg-white/10 transition-colors cursor-pointer group" @click="handleLogout">
+      <button type="button" class="w-full flex items-center p-3 rounded-lg border border-white/20 hover:bg-white/10 transition-colors cursor-pointer group" @click="handleLogout">
         <div class="w-8 h-8 rounded bg-white/10 flex items-center justify-center mr-3 group-hover:bg-red-500 transition-colors">
           <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path></svg>
         </div>
         <span class="font-bold text-sm">Logout Account</span>
-      </div>
+      </button>
     </div>
   </div>
 </template>

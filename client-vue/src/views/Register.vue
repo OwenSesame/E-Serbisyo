@@ -1,9 +1,7 @@
 <script setup>
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
 import axios from 'axios'
 
-const router = useRouter()
 const form = ref({
   firstName: '',
   lastName: '',
@@ -17,6 +15,8 @@ const form = ref({
   confirmPassword: ''
 })
 const errorMsg = ref('')
+const submitted = ref(false)
+const submitting = ref(false)
 const idPicture = ref(null)
 
 const handleFileChange = (e) => {
@@ -24,6 +24,7 @@ const handleFileChange = (e) => {
 }
 
 const handleRegister = async () => {
+  if (submitting.value || submitted.value) return
   if (form.value.password !== form.value.confirmPassword) {
     errorMsg.value = "Passwords do not match."
     return
@@ -33,26 +34,26 @@ const handleRegister = async () => {
   
   const formData = new FormData()
   for (const key in form.value) {
-    formData.append(key, form.value[key])
+    if (key !== 'confirmPassword') formData.append(key, form.value[key])
   }
   if (idPicture.value) {
     formData.append('id_proof', idPicture.value)
   }
 
   try {
-    const res = await axios.post('/api/auth/register', formData, {
+    submitting.value = true
+    await axios.post('/api/auth/register', formData, {
       headers: { 'Content-Type': 'multipart/form-data' }
     })
     
-    // Store credentials and auto-login
-    localStorage.setItem('token', res.data.token)
-    localStorage.setItem('role', 'Resident')
-    localStorage.setItem('firstName', form.value.firstName)
-    localStorage.setItem('residentId', res.data.residentId)
-    
-    router.push('/resident-dashboard')
+    submitted.value = true
+    form.value.password = ''
+    form.value.confirmPassword = ''
+    idPicture.value = null
   } catch (err) {
-    errorMsg.value = err.response?.data?.message || 'Registration failed.'
+    errorMsg.value = err.response?.data?.error || err.response?.data?.message || 'Registration failed.'
+  } finally {
+    submitting.value = false
   }
 }
 </script>
@@ -60,6 +61,12 @@ const handleRegister = async () => {
 <template>
   <div class="min-h-screen bg-brand-gray py-12 px-4 sm:px-6 lg:px-8 flex justify-center">
     <div class="max-w-3xl w-full dashboard-card p-8">
+      <section v-if="submitted" role="status" class="space-y-4">
+        <h1 class="text-2xl font-bold">Registration submitted</h1>
+        <p>Your account is pending barangay approval. You can sign in after your registration is approved.</p>
+        <RouterLink class="text-brand-blue font-bold" to="/">Return to sign in</RouterLink>
+      </section>
+      <template v-else>
       <div class="text-center mb-8">
         <h2 class="text-3xl font-extrabold text-gray-900">Resident Registration</h2>
         <p class="mt-2 text-sm text-gray-600">Fill in your details to create an account.</p>
@@ -116,7 +123,7 @@ const handleRegister = async () => {
           </div>
           <div class="md:col-span-2 mt-2 bg-blue-50 p-4 rounded-lg border border-blue-100">
             <label class="block text-sm font-bold text-brand-blue mb-1">Upload Valid ID</label>
-            <input type="file" @change="handleFileChange" accept="image/*" required class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:text-sm file:font-semibold file:bg-brand-blue file:text-white hover:file:bg-brand-light-blue cursor-pointer" />
+            <input type="file" @change="handleFileChange" accept=".jpg,.jpeg,.png" required class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:text-sm file:font-semibold file:bg-brand-blue file:text-white hover:file:bg-brand-light-blue cursor-pointer" />
           </div>
 
           <!-- Mandatory Data Privacy Act Disclosure Box -->
@@ -142,15 +149,16 @@ const handleRegister = async () => {
            {{ errorMsg }}
         </div>
 
-        <button type="submit" class="w-full bg-brand-blue hover:bg-brand-light-blue text-white font-bold py-3 px-4 rounded-lg transition-colors shadow-md mt-6">
-          Submit Registration
+        <button type="submit" :disabled="submitting" class="w-full bg-brand-blue hover:bg-brand-light-blue text-white font-bold py-3 px-4 rounded-lg transition-colors shadow-md mt-6">
+          {{ submitting ? 'Submitting…' : 'Submit Registration' }}
         </button>
       </form>
       
       <p class="text-center text-sm text-gray-600 mt-8">
         Already have an account? 
-        <a href="#" @click.prevent="router.push('/')" class="text-brand-blue font-bold hover:underline">Sign in here</a>
+        <RouterLink to="/" class="text-brand-blue font-bold hover:underline">Sign in here</RouterLink>
       </p>
+      </template>
     </div>
   </div>
 </template>

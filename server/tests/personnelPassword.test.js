@@ -17,6 +17,7 @@ function change(role, currentPassword = original) {
 describe('Personnel password changes', () => {
     let stored;
     beforeEach(async () => {
+        db.execute = (_sql, _params, callback) => callback(null, [{ id: 1 }]);
         stored = await bcrypt.hash(original, 4);
         db.mockQuery((sql, params, callback) => {
             if (sql.startsWith('SELECT')) {

@@ -17,6 +17,7 @@ const currentDate = ref('')
 const canReview = ref(false)
 const isStatsLoading = ref(true)
 let interval = null
+let clockInterval
 
 const updateDateTime = () => {
   const now = new Date()
@@ -53,13 +54,14 @@ const fetchStaffData = async () => {
 onMounted(() => {
   canReview.value = localStorage.getItem('canReview') === '1'
   updateDateTime()
-  setInterval(updateDateTime, 1000)
+  clockInterval = setInterval(updateDateTime, 1000)
   fetchStaffData()
   interval = setInterval(fetchStaffData, 5000)
 })
 
 onUnmounted(() => {
-  if (interval) clearInterval(interval)
+  clearInterval(clockInterval)
+  clearInterval(interval)
 })
 </script>
 
