@@ -121,4 +121,18 @@ test('Booking, capacity, queue, payment and release on an isolated MySQL schema'
     await submit(1, dates.body[1].date).expect(500);
     const [[counts]] = await sql.query('SELECT COUNT(*) AS n FROM document_requesttable');
     assert.equal(counts.n,2);
+    await sql.query('DROP TRIGGER simulate_queue_failure');
+    await t.test('two residents booking the same date concurrently receive distinct tickets', async () => {
+        const date = dates.body[1].date;
+        const residents = [1, 2];
+        const responses = await Promise.all(residents.map(id => submit(id, date).expect(200)));
+        const numbers = responses.map(response => response.body.queue_number);
+        assert.deepEqual([...numbers].sort((a, b) => a - b), [1, 2]);
+        const [tickets] = await sql.query(
+            'SELECT resident_id, daily_sequence_no FROM document_requesttable JOIN queue_managementtable USING(request_id) WHERE pick_up_date=? ORDER BY resident_id',
+            [date]
+        );
+        assert.deepEqual(tickets.map(ticket => [ticket.resident_id, ticket.daily_sequence_no]),
+            residents.map((id, index) => [id, numbers[index]]));
+    });
 });

@@ -72,23 +72,19 @@ const handlePasswordChange = async () => {
     
     <ResidentSidebar />
 
-    <div class="flex-1 p-5 md:p-10 flex justify-center overflow-y-auto w-full overflow-x-hidden">
-      <div class="bg-white p-10 rounded-2xl shadow-sm border border-gray-200 w-full max-w-[600px] h-fit mb-10">
+    <div class="flex-1 min-w-0 px-3 py-4 sm:p-6 lg:p-10 flex justify-center w-full">
+      <div class="bg-white min-w-0 p-4 sm:p-7 lg:p-10 rounded-2xl shadow-sm border border-gray-200 w-full max-w-[600px] h-fit mb-10">
         
         <h2 class="m-0 mb-2 text-gray-900 text-2xl font-bold tracking-tight">Account Profile</h2>
         <p class="text-gray-500 mb-8 mt-0 text-sm">Keep your contact information up to date so the Barangay can reach you.</p>
         
         <!-- Read-Only Official Information -->
-        <div class="bg-gray-50 p-6 rounded-xl border border-gray-200 mb-8 relative">
-          <div class="flex justify-between items-center mb-5">
-            <h4 class="m-0 text-gray-600 uppercase text-xs font-bold tracking-wide">Official Records (Uneditable)</h4>
-            <div class="group relative">
-              <span class="cursor-help text-gray-400 hover:text-brand-blue transition-colors">ℹ️ Why can't I edit these?</span>
-              <div class="hidden group-hover:block absolute right-0 top-6 w-64 bg-gray-900 text-white text-xs p-3 rounded-lg shadow-xl z-10">
-                To prevent identity fraud, core personal details cannot be changed online. If you have married or legally changed your name, please visit the Barangay Hall with your supporting documents.
-              </div>
-            </div>
-          </div>
+        <div class="bg-gray-50 p-3 sm:p-6 rounded-xl border border-gray-200 mb-8 relative">
+          <h4 class="text-gray-600 uppercase text-xs font-bold tracking-wide">Official records</h4>
+          <details class="my-3 text-sm text-gray-600">
+            <summary class="cursor-pointer py-2 font-semibold text-brand-blue">Why can’t I edit these?</summary>
+            <p>To prevent identity fraud, core personal details cannot be changed online. If you have married or legally changed your name, please visit the Barangay Hall with your supporting documents.</p>
+          </details>
           <div class="flex flex-col md:grid md:grid-cols-2 gap-5">
             <div>
               <label class="text-xs text-gray-500 font-bold tracking-wide">Full Name</label>

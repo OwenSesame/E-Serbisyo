@@ -45,9 +45,10 @@ const createRandomORCode = () => {
   return `OR-${randomHex}`
 }
 
+const queueState = ref('loading')
 const fetchRequestsAndSync = async () => {
   const staffId = localStorage.getItem('userId')
-  if (!staffId) return
+  if (!staffId) { queueState.value = 'error'; return }
 
   try {
     const profileRes = await axios.get(`/api/staff/profile/${staffId}`)
@@ -64,7 +65,9 @@ const fetchRequestsAndSync = async () => {
       pending: response.data.filter(req => req.status === 'Pending').length,
       ready: readyRequests.value.length
     }
+    queueState.value = 'ready'
   } catch (error) {
+    queueState.value = 'error'
     console.error("Failed to fetch requests", error)
   }
 }
@@ -78,6 +81,12 @@ onMounted(() => {
 onUnmounted(() => {
   if (interval) clearInterval(interval)
 })
+
+const pickupDateFormat = new Intl.DateTimeFormat('en-PH', {
+  timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric'
+})
+
+const pickupTime = request => request.pick_up_date ? Date.parse(request.pick_up_date) : Infinity
 
 const filteredRequests = computed(() => {
   let result = readyRequests.value
@@ -99,7 +108,11 @@ const filteredRequests = computed(() => {
       (req.requested_for_name && req.requested_for_name.toLowerCase().includes(q))
     )
   }
-  return result
+  return [...result].sort((a, b) =>
+    pickupTime(a) - pickupTime(b) ||
+    (a.daily_sequence_no ?? Infinity) - (b.daily_sequence_no ?? Infinity) ||
+    a.request_id - b.request_id
+  )
 })
 
 const handleOpenPaymentModal = (req) => {
@@ -204,7 +217,7 @@ const enforceUppercaseOR = (e, targetRef) => {
     <AdminSidebar v-if="userRole === 'Admin'" activeMenu="Printing & Releases" :badgeCounts="badgeCounts" />
     <StaffSidebar v-else activeMenu="Ready to Print" :counts="counts" :canReview="canReview" />
 
-    <div class="flex-1 p-8 overflow-y-auto">
+    <div class="flex-1 min-w-0 p-4 sm:p-8 overflow-y-auto">
       
       <div class="mb-8 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
@@ -237,10 +250,14 @@ const enforceUppercaseOR = (e, targetRef) => {
         </button>
       </div>
 
-      <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+      <p v-if="queueState !== 'ready'" role="status" class="mb-3 text-sm font-medium">
+        {{ queueState === 'loading' ? 'Loading the queue…' : 'Queue refresh failed. Retrying automatically.' }}
+      </p>
+      <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-x-auto">
         <table class="w-full text-left border-collapse">
           <thead class="bg-gray-50">
             <tr>
+              <th class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Pickup date</th>
               <th class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Q #</th>
               <th class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Resident / Applicant</th>
               <th class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Document & Fee</th>
@@ -250,6 +267,7 @@ const enforceUppercaseOR = (e, targetRef) => {
           </thead>
           <tbody>
             <tr v-for="req in filteredRequests" :key="req.request_id" class="border-b border-gray-50 hover:bg-gray-50 transition-colors">
+              <td class="py-4 px-6 whitespace-nowrap">{{ req.pick_up_date ? pickupDateFormat.format(new Date(req.pick_up_date)) : 'Unscheduled' }}</td>
               <td class="py-4 px-6 font-bold text-gray-900">{{ req.daily_sequence_no }}</td>
               <td class="py-4 px-6">
                 <div class="font-bold text-gray-700 text-sm">{{ req.first_name }} {{ req.last_name }}</div>
@@ -298,8 +316,8 @@ const enforceUppercaseOR = (e, targetRef) => {
                 </div>
               </td>
             </tr>
-            <tr v-if="filteredRequests.length === 0">
-              <td colspan="5" class="p-12 text-center text-gray-400 text-sm font-medium">
+            <tr v-if="queueState === 'ready' && filteredRequests.length === 0">
+              <td colspan="6" class="p-12 text-center text-gray-400 text-sm font-medium">
                 <div v-if="searchQuery">No results found for "{{ searchQuery }}".</div>
                 <div v-else>No documents currently in this queue.</div>
               </td>

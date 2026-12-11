@@ -8,6 +8,7 @@ import { useToast } from '../composables/useToast'
 const toast = useToast()
 
 const router = useRouter()
+const settingsState = ref('loading')
 const defaultLimit = ref(10)
 const isUpdating = ref(false)
 const dateLimits = ref([])
@@ -15,6 +16,7 @@ const newException = ref({ date: '', limit: 0, reason: '' })
 const badgeCounts = ref({ pending: 0, ready: 0, residentApprovals: 0 })
 
 const fetchData = async () => {
+  settingsState.value = 'loading'
   try {
     const [defaultRes, dateRes] = await Promise.all([
       axios.get('/api/settings/daily-limit'),
@@ -24,7 +26,9 @@ const fetchData = async () => {
       defaultLimit.value = defaultRes.data.limit
     }
     dateLimits.value = dateRes.data || []
+    settingsState.value = 'ready'
   } catch (err) {
+    settingsState.value = 'error'
     console.error("Error fetching settings", err)
   }
 }
@@ -112,7 +116,12 @@ const handleDeleteException = async (id) => {
         <p class="text-gray-500 mt-1">Configure global rules and daily processing limits for the Barangay Fortune system.</p>
       </div>
 
-      <div class="flex flex-col gap-8 max-w-3xl">
+      <p v-if="settingsState === 'loading'" role="status">Loading settings…</p>
+      <div v-else-if="settingsState === 'error'" role="alert" class="rounded-lg border bg-white p-4">
+        Current settings could not be loaded.
+        <button type="button" @click="fetchData" class="ml-2 font-bold underline">Try again</button>
+      </div>
+      <div v-else class="flex flex-col gap-8 max-w-3xl">
 
         <!-- Default Daily Limit -->
         <div class="bg-white p-8 rounded-xl shadow-sm border border-gray-100">

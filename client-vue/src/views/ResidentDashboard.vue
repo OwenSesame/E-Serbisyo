@@ -207,7 +207,7 @@ const confirmCancel = async () => {
 </template>
 
 <style scoped>
-.resident-workspace { container-type: inline-size; max-width: 95rem; margin-inline: auto; }
+.resident-workspace { width: 100%; container-type: inline-size; max-width: 95rem; margin-inline: auto; }
 .request-header { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between; background: #173953; color: white; border-radius: 1rem; padding: clamp(1.35rem,4vw,3.5rem); margin-bottom: 2rem; }
 .portal-name { color: #f6cd85; font-size: .9rem; font-weight: 600; }
 .request-header h1 { font: 500 clamp(2.3rem,5vw,4rem)/1.12 Georgia,serif; letter-spacing: -.04em; margin-top: .4rem; }

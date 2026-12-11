@@ -19,13 +19,13 @@ const form = ref({
 })
 const requirementFile = ref(null)
 const authorizationProof = ref(null)
-const requirementPreviewUrl = ref(null)
+const optionsState = ref('loading')
 const isSubmitting = ref(false)
-const fileInput = ref(null)
+const canBook = computed(() => optionsState.value === 'ready' && availableDocs.value.length > 0 && availableDates.value.some(day => !day.isFull))
 
 onBeforeRouteLeave((to, from, next) => {
   if (!localStorage.getItem('token')) return next()
-  if ((form.value.docType || form.value.purpose || form.value.scheduledDate || requirementFile.value) && !isSubmitting.value) {
+  if ((form.value.docType || form.value.purpose || form.value.scheduledDate || requirementFile.value || form.value.requestForOthers) && !isSubmitting.value) {
     const answer = window.confirm('You have unsaved changes. Are you sure you want to leave?')
     if (answer) {
       next()
@@ -37,10 +37,8 @@ onBeforeRouteLeave((to, from, next) => {
   }
 })
 
-onMounted(async () => {
-  const myId = localStorage.getItem('userId')
-  if (!myId) return router.push('/')
-
+const loadOptions = async () => {
+  optionsState.value = 'loading'
   try {
     const [docsRes, datesRes] = await Promise.all([
       axios.get('/api/requests/documents'),
@@ -48,9 +46,16 @@ onMounted(async () => {
     ])
     availableDocs.value = docsRes.data
     availableDates.value = datesRes.data
-  } catch (err) {
-    toast.error('Unable to load documents and appointment dates. Refresh to try again.')
+    if (!datesRes.data.some(day => day.date === form.value.scheduledDate && !day.isFull)) form.value.scheduledDate = ''
+    optionsState.value = 'ready'
+  } catch {
+    optionsState.value = 'error'
   }
+}
+
+onMounted(() => {
+  if (!localStorage.getItem('userId')) return router.push('/')
+  loadOptions()
 })
 
 const selectedDocRequiresAttachment = computed(() => {
@@ -61,12 +66,15 @@ const selectedDocRequiresAttachment = computed(() => {
   return selectedDocObj ? selectedDocObj.requires_attachment === 1 : false
 })
 
-const handleRequirementChange = (e) => {
-  requirementFile.value = e.target.files[0]
-}
-
-const handleAuthorizationChange = (e) => {
-  authorizationProof.value = e.target.files[0]
+function readAttachment(input) {
+  const file = input.files[0]
+  if (!file) return null
+  if (file.size > 5 * 1024 * 1024 || !/\.(jpe?g|png|pdf)$/i.test(file.name)) {
+    input.value = ''
+    toast.error('Choose a JPG, PNG, or PDF file up to 5 MB.')
+    return null
+  }
+  return file
 }
 
 const handleToggleForOthers = () => {
@@ -77,7 +85,7 @@ const handleToggleForOthers = () => {
 }
 
 const handleSubmit = async () => {
-  if (isSubmitting.value) return
+  if (isSubmitting.value || !canBook.value) return
   
   if (!form.value.docType) return toast.error("Please select a document type.")
   if (!form.value.scheduledDate) return toast.error("Please select an appointment date.")
@@ -147,12 +155,20 @@ const handleSubmit = async () => {
     
     <ResidentSidebar />
 
-    <div class="flex-1 p-5 md:p-10 flex justify-center items-start w-full overflow-x-hidden overflow-y-auto">
-      <div class="bg-white p-10 rounded-2xl shadow-sm border border-gray-200 w-full max-w-[600px] mt-5 mb-10">
+    <div class="flex-1 min-w-0 px-3 py-4 sm:p-6 lg:p-10 flex justify-center items-start w-full">
+      <div class="bg-white min-w-0 p-4 sm:p-7 lg:p-10 rounded-2xl shadow-sm border border-gray-200 w-full max-w-[600px] lg:mt-5 mb-4">
         
         <h2 class="m-0 mb-2 text-gray-900 text-2xl font-bold tracking-tight">New Document Application</h2>
         <p class="text-gray-500 mb-8 mt-0 text-sm">Fill out the details below and attach the necessary requirements.</p>
         
+        <div v-if="!canBook" role="status" class="mb-4 rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm">
+          <span v-if="optionsState === 'loading'">Loading document types and appointments…</span>
+          <span v-else-if="optionsState === 'error'">Document types and appointment dates could not be loaded.</span>
+          <span v-else-if="!availableDocs.length">No document types are available right now.</span>
+          <span v-else>All appointments are currently booked. Check again for openings.</span>
+          <button v-if="optionsState !== 'loading'" type="button" @click="loadOptions" class="ml-2 font-bold underline">Check again</button>
+        </div>
+
         <form @submit.prevent="handleSubmit" class="flex flex-col gap-6">
           
           <div>
@@ -200,18 +216,18 @@ const handleSubmit = async () => {
             />
           </div>
 
-          <div v-if="selectedDocRequiresAttachment" class="bg-blue-50 p-6 rounded-xl border border-blue-200">
-            <label class="block mb-2 text-brand-blue font-bold text-sm">Upload Requirement (Valid ID, Cedula, etc.)</label>
+          <div v-if="selectedDocRequiresAttachment" class="bg-blue-50 p-3 sm:p-6 rounded-xl border border-blue-200">
+            <label class="block mb-2 text-brand-blue font-bold text-sm">Upload requirement (JPG, PNG, or PDF up to 5 MB)</label>
             <input 
               type="file" 
               accept=".jpg,.jpeg,.png,.pdf"
-              @change="handleRequirementChange"
+              @change="requirementFile = readAttachment($event.target)"
               required 
               class="w-full text-sm file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-brand-blue file:text-white hover:file:bg-brand-light-blue cursor-pointer"
             />
           </div>
           
-          <div class="mt-8 bg-white p-6 rounded-xl border border-gray-100 shadow-sm">
+          <div class="bg-white p-3 sm:p-6 rounded-xl border border-gray-100 shadow-sm">
             <h3 class="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
               <svg class="w-5 h-5 text-brand-blue" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"></path></svg>
               Document Requirements
@@ -230,8 +246,8 @@ const handleSubmit = async () => {
                 </div>
                 <div>
                   <label class="block text-sm font-semibold text-gray-700 mb-1">Proof of Authorization</label>
-                  <p class="text-xs text-gray-500 mb-2">Please upload a valid ID of the person, a Birth Certificate, or an Authorization Letter proving your relationship.</p>
-                  <input type="file" @change="handleAuthorizationChange" required accept=".jpg,.jpeg,.png,.pdf" class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer" />
+                  <p class="text-xs text-gray-500 mb-2">Please upload a valid ID of the person, a Birth Certificate, or an Authorization Letter proving your relationship. Use a JPG, PNG, or PDF up to 5 MB.</p>
+                  <input type="file" @change="authorizationProof = readAttachment($event.target)" required accept=".jpg,.jpeg,.png,.pdf" class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer" />
                 </div>
               </div>
             </div>
@@ -239,7 +255,7 @@ const handleSubmit = async () => {
 
           <button 
             type="submit" 
-            :disabled="isSubmitting"
+            :disabled="isSubmitting || !canBook"
             class="w-full p-4 mt-4 rounded-lg text-base font-bold text-white border-none cursor-pointer transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
             :class="isSubmitting ? 'bg-gray-400' : 'bg-brand-blue hover:bg-brand-light-blue'"
           >

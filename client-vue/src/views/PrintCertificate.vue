@@ -81,79 +81,130 @@ const handleBack = () => {
         </button>
       </div>
 
-      <!-- The Actual A4 Document Paper -->
-      <div class="print-container bg-white max-w-[800px] mx-auto p-[80px] shadow-lg min-h-[1122px] relative text-black text-[17px] leading-relaxed">
-        
-        <div class="text-center mb-[50px]">
-          <p class="m-0 text-base">Republic of the Philippines</p>
-          <p class="m-0 text-base">Province of Bulacan</p>
-          <p class="m-0 text-base">Municipality of Baliwag</p>
-          <h2 class="mt-[15px] mb-0 text-2xl uppercase tracking-wide font-bold">BARANGAY FORTUNE</h2>
-          <hr class="border-t-[2px] border-black my-[20px]" />
-          <h1 class="my-[30px] text-[32px] uppercase tracking-[2px] underline font-bold">
-            {{ docData.doc_name }}
-          </h1>
-        </div>
-
-        <div class="text-[18px] leading-[2]">
+      <article class="certificate-sheet">
+        <header class="certificate-letterhead">
+          <p>Republic of the Philippines</p>
+          <p>Province of Bulacan · Municipality of Baliwag</p>
+          <h2>Barangay Fortune</h2>
+        </header>
+        <h1 class="certificate-title">{{ docData.doc_name }}</h1>
+        <div class="certificate-body">
           <p><strong>TO WHOM IT MAY CONCERN:</strong></p>
           <template v-if="docData.requested_for_others && docData.requested_for_name">
-            <p class="indent-[40px] text-justify">
-              This is to certify that <strong>{{ docData.requested_for_name }}</strong> is a bonafide resident of 
+            <p>
+              This is to certify that <strong>{{ docData.requested_for_name }}</strong> is a bona fide resident of 
               Barangay Fortune, Baliwag, Bulacan.
             </p>
-            <p class="indent-[40px] text-justify">
+            <p>
               Based on the records of this office, the aforementioned individual has no derogatory record 
               and is known to be a person of good moral character in the community.
             </p>
-            <p class="indent-[40px] text-justify">
+            <p>
               This certification is being issued upon the request of <strong>{{ docData.first_name }} {{ docData.middle_name ? docData.middle_name + ' ' : '' }}{{ docData.last_name }}</strong> (authorized representative) for <strong>{{ docData.purpose || 'whatever legal purpose it may serve' }}</strong>.
             </p>
           </template>
           <template v-else>
-            <p class="indent-[40px] text-justify">
+            <p>
               This is to certify that <strong>{{ docData.first_name }} {{ docData.middle_name ? docData.middle_name + ' ' : '' }}{{ docData.last_name }}</strong>, 
-              <template v-if="docData.civil_status"><strong>{{ docData.civil_status }}</strong>, </template> is a bonafide resident of
+              <template v-if="docData.civil_status"><strong>{{ docData.civil_status }}</strong>, </template> is a bona fide resident of
               <strong> {{ docData.addres_street }}</strong>, Barangay Fortune, Baliwag, Bulacan.
             </p>
-            <p class="indent-[40px] text-justify">
+            <p>
               Based on the records of this office, the aforementioned individual has no derogatory record 
               and is known to be a person of good moral character in the community.
             </p>
-            <p class="indent-[40px] text-justify">
+            <p>
               This certification is being issued upon the request of the interested party for <strong>{{ docData.purpose || 'whatever legal purpose it may serve' }}</strong>.
             </p>
           </template>
-          <p class="indent-[40px] mt-[30px]">
+          <p class="certificate-issued">
             Issued this <strong>{{ today }}</strong> at Barangay Fortune, Baliwag, Bulacan.
           </p>
         </div>
 
-        <div class="mt-[100px] flex justify-end">
-          <div class="text-center w-[300px]">
-            <div class="border-b border-black h-[40px]"></div>
-            <p class="mt-[5px] mb-0 font-bold text-[18px]">
-              {{ docData.captain_name?.toUpperCase() }}
-            </p>
-            <p class="m-0 text-[14px]">Punong Barangay</p>
-          </div>
+        <div class="certificate-signature">
+          <p v-if="docData.captain_name"><strong>{{ docData.captain_name }}</strong></p>
+          <p>Punong Barangay</p>
         </div>
 
-        <div class="absolute bottom-[80px] left-[80px]">
-          <p class="m-0 text-[12px]">Document fee: ₱{{ docData.base_fee }}</p>
-          <p class="m-0 text-[12px]">Not Valid Without Official Dry Seal</p>
-        </div>
-      </div>
+        <footer class="certificate-footer">
+          <p>Document fee: ₱{{ docData.base_fee }}</p>
+          <p>Not Valid Without Official Dry Seal</p>
+        </footer>
+      </article>
     </template>
   </div>
 </template>
 
 <style>
+.certificate-sheet {
+  box-sizing: border-box;
+  max-width: 210mm;
+  min-height: 292mm;
+  margin: 0 auto;
+  padding: 18mm clamp(18px, 6vw, 24mm);
+  background: white;
+  color: #18212b;
+  font: 12pt/1.6 Georgia, "Times New Roman", serif;
+  overflow-wrap: anywhere;
+  box-shadow: 0 3px 18px #18212b26;
+}
+.certificate-sheet p { margin: 0; }
+.certificate-letterhead {
+  border-bottom: 3px double #314252;
+  padding-bottom: 6mm;
+  text-align: center;
+  font-size: 10.5pt;
+}
+.certificate-letterhead h2 {
+  margin: 2mm 0 0;
+  font: bold 15pt/1.3 Georgia, serif;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+.certificate-title {
+  margin: 11mm 0;
+  font: bold 21pt/1.2 Georgia, serif;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: .045em;
+}
+.certificate-body p { margin-bottom: 4mm; orphans: 3; widows: 3; }
+.certificate-body p:first-child { font-size: 10.5pt; letter-spacing: .045em; }
+.certificate-body .certificate-issued { margin-top: 7mm; }
+.certificate-signature {
+  width: min(65mm, 100%);
+  margin: 21mm 0 0 auto;
+  padding-top: 2mm;
+  border-top: 1px solid;
+  text-align: center;
+  font-size: 11pt;
+  break-inside: avoid;
+}
+.certificate-signature strong { text-transform: uppercase; }
+.certificate-footer {
+  border-top: 1px solid #a4acb3;
+  margin-top: 18mm;
+  padding-top: 3mm;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2mm 6mm;
+  font-size: 9pt;
+  break-inside: avoid;
+}
 @media print {
-  @page { margin: 0; size: A4; }
-  .no-print { display: none !important; }
-  body { background: white !important; margin: 0 !important; }
-  .print-page { background: white !important; padding: 0 !important; margin: 0 !important; }
-  .print-container { box-shadow: none !important; padding: 40px !important; margin: 0 !important; }
+  @page certificate { size: A4; margin: 0; }
+  .print-page { page: certificate; min-height: 0; background: white; padding: 0; margin: 0; }
+  .print-page .no-print { display: none !important; }
+  .certificate-sheet {
+    min-height: 0;
+    max-width: none;
+    margin: 0;
+    padding: 18mm 24mm;
+    box-shadow: none;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
 }
 </style>

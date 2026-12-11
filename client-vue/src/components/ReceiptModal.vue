@@ -25,23 +25,21 @@ const emit = defineEmits(['close', 'finalize'])
 
 const receiptData = ref(null)
 const loading = ref(false)
-const error = ref(false)
-
-watch(() => props.isOpen, async (newVal) => {
-  if (newVal && props.requestId) {
-    loading.value = true
-    error.value = false
-    try {
-      const res = await axios.get(`/api/staff/receipt/${props.requestId}`)
-      receiptData.value = res.data
-    } catch (err) {
-      console.error(err)
-      error.value = true
-    } finally {
-      loading.value = false
-    }
+watch(() => [props.isOpen, props.requestId], async ([open, id], _, onCleanup) => {
+  receiptData.value = null
+  if (!open || !id) return
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  loading.value = true
+  try {
+    const res = await axios.get(`/api/staff/receipt/${id}`, { signal: controller.signal })
+    if (!controller.signal.aborted) receiptData.value = res.data
+  } catch (err) {
+    if (!controller.signal.aborted) console.error(err)
+  } finally {
+    if (!controller.signal.aborted) loading.value = false
   }
-})
+}, { immediate: true })
 
 const printSlip = () => {
   window.print()
@@ -49,7 +47,8 @@ const printSlip = () => {
 </script>
 
 <template>
-  <div v-if="isOpen" class="fixed inset-0 bg-black/50 flex justify-center items-center z-[1050]">
+  <Teleport to="body">
+  <div v-if="isOpen" class="receipt-overlay fixed inset-0 bg-black/50 flex justify-center items-center z-[1050]">
     <div class="bg-white p-8 rounded-xl w-[450px] max-w-[90vw] shadow-2xl printable-receipt-slip">
       <div v-if="loading" class="text-center p-10 text-gray-500 font-semibold">
         Loading Receipt...
@@ -115,31 +114,24 @@ const printSlip = () => {
       </div>
     </div>
   </div>
+  </Teleport>
 </template>
 
 <style>
 @media print {
-  body * {
-    visibility: hidden !important;
-  }
-  .printable-receipt-slip, .printable-receipt-slip * {
-    visibility: visible !important;
-  }
+  body:has(> .receipt-overlay) > :not(.receipt-overlay) { display: none !important; }
+  .receipt-overlay { position: static; display: block; background: white; }
   .printable-receipt-slip {
-    position: fixed !important;
-    left: 50% !important;
-    top: 20px !important;
-    transform: translateX(-50%) !important;
     width: 380px !important;
     max-width: 100% !important;
-    margin: 0 !important;
+    margin: 0 auto !important;
     padding: 24px !important;
     box-shadow: none !important;
     border: 2px dashed #334155 !important;
     background: white !important;
     color: black !important;
   }
-  .no-print {
+  .receipt-overlay .no-print {
     display: none !important;
   }
 }

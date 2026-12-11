@@ -26,9 +26,10 @@ const rejectRequestId = ref(null)
 
 let interval = null
 
+const queueState = ref('loading')
 const fetchRequestsAndSync = async () => {
   const staffId = localStorage.getItem('userId')
-  if (!staffId) return
+  if (!staffId) { queueState.value = 'error'; return }
 
   try {
     const profileRes = await axios.get(`/api/staff/profile/${staffId}`)
@@ -46,9 +47,11 @@ const fetchRequestsAndSync = async () => {
     
     counts.value = {
       pending: pendingRequests.value.length,
-      ready: response.data.filter(req => req.status === 'Waiting for Printing' || req.status === 'Ready for Pickup').length
+      ready: response.data.filter(req => ['Waiting for Printing', 'Ready to Print', 'Ready for Pickup'].includes(req.status)).length
     }
+    queueState.value = 'ready'
   } catch (error) {
+    queueState.value = 'error'
     console.error("Failed to fetch data", error)
   }
 }
@@ -112,7 +115,7 @@ const isPdf = (filePath) => filePath && filePath.toLowerCase().endsWith('.pdf')
     <AdminSidebar v-if="userRole === 'Admin'" activeMenu="Pending Review" :badgeCounts="badgeCounts" />
     <StaffSidebar v-else activeMenu="Pending Review" :counts="counts" :canReview="canReview" />
 
-    <div class="flex-1 p-8 overflow-y-auto">
+    <div class="flex-1 min-w-0 p-4 sm:p-8 overflow-y-auto">
       <div class="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <h1 class="m-0 text-gray-900 text-3xl font-bold tracking-tight">Document Validation Queue</h1>
@@ -129,7 +132,10 @@ const isPdf = (filePath) => filePath && filePath.toLowerCase().endsWith('.pdf')
         </div>
       </div>
 
-      <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+      <p v-if="queueState !== 'ready'" role="status" class="mb-3 text-sm font-medium">
+        {{ queueState === 'loading' ? 'Loading the queue…' : 'Queue refresh failed. Retrying automatically.' }}
+      </p>
+      <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-x-auto">
         <table class="w-full text-left border-collapse">
           <thead class="bg-gray-50">
             <tr>
@@ -185,7 +191,7 @@ const isPdf = (filePath) => filePath && filePath.toLowerCase().endsWith('.pdf')
                 </div>
               </td>
             </tr>
-            <tr v-if="filteredRequests.length === 0">
+            <tr v-if="queueState === 'ready' && filteredRequests.length === 0">
               <td colspan="5" class="p-12 text-center text-gray-400 text-sm font-medium">
                 <div v-if="searchQuery">No results found for "{{ searchQuery }}".</div>
                 <div v-else>
