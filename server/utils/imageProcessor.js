@@ -1,3 +1,4 @@
+import { reviewPdf } from './reviewPdf.js';
 import sharp from 'sharp';
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -23,16 +24,15 @@ export async function processIDPhoto(file) {
     let data = file.buffer;
     try {
         if (pdf) {
-            const head = data.subarray(0, 12).toString('latin1');
-            const tail = data.subarray(-2048).toString('latin1');
-            if (!/^%PDF-[12]\.\d/.test(head) || !/startxref\s+\d+\s+%%EOF\s*$/.test(tail)) throw new Error();
+            await reviewPdf(data);
         } else {
             const image = sharp(data, { limitInputPixels: 64000000, failOn: 'warning' });
             const { format } = await image.metadata();
             if ('image/' + format !== file.mimetype) throw new Error();
             data = await image.rotate().resize({ width: 1600, withoutEnlargement: true }).jpeg({ quality: 82 }).toBuffer();
         }
-    } catch {
+    } catch (error) {
+        if (error.status === 503) throw error;
         throw new multer.MulterError('LIMIT_UNEXPECTED_FILE', file.fieldname);
     }
     await mkdir('uploads', { recursive: true });

@@ -30,10 +30,15 @@ router.get('/pending-requests', (req, res) => {
     `;
     db.query(sql, (err, results) => {
         if (err) return res.status(500).json({ error: "Database error" });
-        if (!req.user.canReview) for (const row of results) {
-            delete row.requirement_file;
-            delete row.authorization_proof;
-            delete row.id_proof_image;
+        for (const row of results) {
+            for (const [field,kind] of [['requirement_file','requirement'],['authorization_proof','authorization'],['id_proof_image','id']]) {
+                const file = row[field];
+                delete row[field];
+                if (req.user.canReview && row.status === 'Pending' && file) row[field] = {
+                    url: '/api/review-files/request/' + row.request_id + '/' + kind,
+                    pdf: /\.pdf$/i.test(file)
+                };
+            }
         }
         res.json(results);
     });

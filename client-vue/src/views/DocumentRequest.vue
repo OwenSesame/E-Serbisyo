@@ -245,7 +245,7 @@ const handleSubmit = async () => {
           </div>
 
           <div v-if="selectedDocRequiresAttachment" class="bg-blue-50 p-3 sm:p-6 rounded-xl border border-blue-200">
-            <label class="block mb-2 text-brand-blue font-bold text-sm">Upload requirement (JPG, PNG, or PDF up to 5 MB)</label>
+            <label class="block mb-2 text-brand-blue font-bold text-sm">Upload requirement (JPG, PNG, or unlocked PDF (1–25 pages) up to 5 MB)</label>
             <input 
               type="file" 
               accept=".jpg,.jpeg,.png,.pdf"
@@ -274,7 +274,7 @@ const handleSubmit = async () => {
                 </div>
                 <div>
                   <label class="block text-sm font-semibold text-gray-700 mb-1">Proof of Authorization</label>
-                  <p class="text-xs text-gray-500 mb-2">Please upload a valid ID of the person, a Birth Certificate, or an Authorization Letter proving your relationship. Use a JPG, PNG, or PDF up to 5 MB.</p>
+                  <p class="text-xs text-gray-500 mb-2">Please upload a valid ID of the person, a Birth Certificate, or an Authorization Letter proving your relationship. Use a JPG, PNG, or unlocked PDF (1–25 pages) up to 5 MB.</p>
                   <input type="file" @change="authorizationProof = readAttachment($event.target)" required accept=".jpg,.jpeg,.png,.pdf" class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer" />
                 </div>
               </div>

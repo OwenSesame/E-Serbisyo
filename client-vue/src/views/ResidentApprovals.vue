@@ -11,7 +11,7 @@ const toast = useToast()
 const router = useRouter()
 const pendingResidents = ref([])
 const selectedIdImage = ref(null)
-const idImageUrl = useUploadPreview(() => selectedIdImage.value)
+const { url: idImageUrl, message: idImageMessage } = useUploadPreview(() => selectedIdImage.value)
 const badgeCounts = ref({ pending: 0, ready: 0, residentApprovals: 0 })
 let interval = null
 
@@ -19,6 +19,7 @@ const fetchPendingResidents = async () => {
   try {
     const response = await axios.get('/api/admin/pending-residents')
     pendingResidents.value = response.data
+    if (selectedIdImage.value && !response.data.some(row => row.id_proof_image?.url === selectedIdImage.value.url)) selectedIdImage.value = null
   } catch (error) {
     console.error("Failed to fetch pending residents", error)
   }
@@ -30,11 +31,14 @@ const fetchCounts = async () => {
       axios.get('/api/staff/pending-requests'),
       axios.get('/api/admin/pending-residents')
     ])
+    pendingResidents.value = residentsRes.data
+    if (selectedIdImage.value && !residentsRes.data.some(row => row.id_proof_image?.url === selectedIdImage.value.url)) selectedIdImage.value = null
     const pending = requestsRes.data.filter(req => req.status === 'Pending').length
     const ready = requestsRes.data.filter(req => ['Waiting for Printing', 'Ready to Print', 'Ready for Pickup'].includes(req.status)).length
     const residentApprovals = residentsRes.data.length
     badgeCounts.value = { pending, ready, residentApprovals }
   } catch (error) {
+    selectedIdImage.value = null
     console.error("Failed to fetch notification counts", error)
   }
 }
@@ -160,7 +164,8 @@ const handleReject = async (residentId) => {
           </button>
         </div>
         <div class="bg-gray-50 p-4 rounded-lg border border-gray-200 flex justify-center">
-          <img 
+          <p v-if="idImageMessage" role="status" class="bg-white text-slate-700 p-4 rounded">{{ idImageMessage }}</p>
+          <img v-else-if="idImageUrl"
             :src="idImageUrl"
             alt="ID Proof" 
             class="w-full max-h-[600px] object-contain bg-white border border-gray-300 rounded shadow-sm"

@@ -14,9 +14,9 @@ const userRole = ref(localStorage.getItem('role') || 'Staff')
 const canReview = ref(false)
 const pendingRequests = ref([])
 const selectedFiles = ref(null)
-const reqFileUrl = useUploadPreview(() => selectedFiles.value?.reqFile)
-const idImageUrl = useUploadPreview(() => selectedFiles.value?.idImage)
-const authProofUrl = useUploadPreview(() => selectedFiles.value?.authProof)
+const { url: reqFileUrl, message: reqFileMessage } = useUploadPreview(() => selectedFiles.value?.reqFile)
+const { url: idImageUrl, message: idImageMessage } = useUploadPreview(() => selectedFiles.value?.idImage)
+const { url: authProofUrl, message: authProofMessage } = useUploadPreview(() => selectedFiles.value?.authProof)
 const counts = ref({ pending: 0, ready: 0 })
 const badgeCounts = ref({ pending: 0, ready: 0, residentApprovals: 0 })
 
@@ -38,6 +38,7 @@ const fetchRequestsAndSync = async () => {
     localStorage.setItem('canReview', profileRes.data.can_review)
 
     if (!currentPermission) {
+      selectedFiles.value = null
       router.push('/staff-home')
       return
     }
@@ -45,12 +46,14 @@ const fetchRequestsAndSync = async () => {
     const response = await axios.get('/api/staff/pending-requests')
     pendingRequests.value = response.data.filter(req => req.status === 'Pending')
     
+    if (selectedFiles.value && !pendingRequests.value.some(r => r.request_id === selectedFiles.value.requestId)) selectedFiles.value = null
     counts.value = {
       pending: pendingRequests.value.length,
       ready: response.data.filter(req => ['Waiting for Printing', 'Ready to Print', 'Ready for Pickup'].includes(req.status)).length
     }
     queueState.value = 'ready'
   } catch (error) {
+    selectedFiles.value = null
     queueState.value = 'error'
     console.error("Failed to fetch data", error)
   }
@@ -106,7 +109,7 @@ const confirmReject = async (reason) => {
   }
 }
 
-const isPdf = (filePath) => filePath && filePath.toLowerCase().endsWith('.pdf')
+const isPdf = file => file?.pdf
 </script>
 
 <template>
@@ -162,7 +165,8 @@ const isPdf = (filePath) => filePath && filePath.toLowerCase().endsWith('.pdf')
               <td class="py-4 px-6">
                 <button 
                   @click="selectedFiles = { 
-                    idImage: req.id_proof_image, 
+                    requestId: req.request_id,
+                    idImage: req.id_proof_image,
                     reqFile: req.requirement_file, 
                     authProof: req.authorization_proof, 
                     isForOthers: req.requested_for_others, 
@@ -171,7 +175,7 @@ const isPdf = (filePath) => filePath && filePath.toLowerCase().endsWith('.pdf')
                   }" 
                   class="px-3 py-1.5 bg-white text-gray-600 border border-gray-300 rounded font-bold text-xs hover:bg-gray-50 transition-colors flex items-center gap-1 shadow-sm cursor-pointer"
                 >
-                  👁️ Files {{ req.requested_for_others ? '(3)' : '(2)' }}
+                  👁️ Files ({{ [req.id_proof_image, req.requirement_file, req.authorization_proof].filter(Boolean).length }})
                 </button>
               </td>
               <td class="py-4 px-6">
@@ -242,11 +246,12 @@ const isPdf = (filePath) => filePath && filePath.toLowerCase().endsWith('.pdf')
             <div class="flex-1 bg-gray-50 p-5 rounded-xl border border-gray-200">
               <h4 class="m-0 mb-3 text-gray-600 font-bold uppercase tracking-wide text-xs">1. Registered ID (Applicant)</h4>
               <div class="bg-white p-2 rounded-lg border border-gray-200 h-[380px] flex items-center justify-center relative overflow-hidden">
-                <template v-if="selectedFiles.idImage">
+                <p v-if="idImageMessage" role="status" class="px-3 text-sm text-slate-600">{{ idImageMessage }}</p>
+                <template v-else-if="selectedFiles.idImage && idImageUrl">
                   <embed v-if="isPdf(selectedFiles.idImage)" :src="idImageUrl" type="application/pdf" class="w-full h-full rounded" />
                   <img v-else :src="idImageUrl" alt="ID" class="w-full h-full object-contain rounded" />
                   <a :href="idImageUrl" target="_blank" rel="noreferrer" class="absolute bottom-3 left-1/2 -translate-x-1/2 bg-white/90 backdrop-blur px-3 py-1.5 rounded-full text-brand-blue font-bold shadow-md border border-gray-100 hover:bg-white transition-colors text-xs text-center">
-                    Open File ↗
+                    Open preview ↗
                   </a>
                 </template>
                 <p v-else class="text-gray-400 italic m-0 text-sm">No ID provided.</p>
@@ -256,12 +261,13 @@ const isPdf = (filePath) => filePath && filePath.toLowerCase().endsWith('.pdf')
             <div class="flex-1 bg-gray-50 p-5 rounded-xl border border-gray-200">
               <h4 class="m-0 mb-3 text-gray-600 font-bold uppercase tracking-wide text-xs">2. Document Requirement</h4>
               <div class="bg-white p-2 rounded-lg border border-gray-200 h-[380px] flex items-center justify-center relative overflow-hidden">
-                <template v-if="selectedFiles.reqFile">
+                <p v-if="reqFileMessage" role="status" class="px-3 text-sm text-slate-600">{{ reqFileMessage }}</p>
+                <template v-else-if="selectedFiles.reqFile && reqFileUrl">
                   <embed v-if="isPdf(selectedFiles.reqFile)" :src="reqFileUrl" type="application/pdf" class="w-full h-full rounded" />
                   <img v-else :src="reqFileUrl" alt="Req" class="w-full h-full object-contain rounded" />
                   
                   <a :href="reqFileUrl" target="_blank" rel="noreferrer" class="absolute bottom-3 left-1/2 -translate-x-1/2 bg-white/90 backdrop-blur px-3 py-1.5 rounded-full text-brand-blue font-bold shadow-md border border-gray-100 hover:bg-white transition-colors text-xs text-center">
-                    Open File ↗
+                    Open preview ↗
                   </a>
                 </template>
                 <p v-else class="text-gray-400 italic m-0 text-sm">No requirement file provided.</p>
@@ -271,12 +277,13 @@ const isPdf = (filePath) => filePath && filePath.toLowerCase().endsWith('.pdf')
             <div v-if="selectedFiles.isForOthers" class="flex-1 bg-purple-50/60 p-5 rounded-xl border border-purple-200">
               <h4 class="m-0 mb-3 text-purple-800 font-bold uppercase tracking-wide text-xs">3. Authorization / Proof</h4>
               <div class="bg-white p-2 rounded-lg border border-purple-200 h-[380px] flex items-center justify-center relative overflow-hidden">
-                <template v-if="selectedFiles.authProof">
+                <p v-if="authProofMessage" role="status" class="px-3 text-sm text-slate-600">{{ authProofMessage }}</p>
+                <template v-else-if="selectedFiles.authProof && authProofUrl">
                   <embed v-if="isPdf(selectedFiles.authProof)" :src="authProofUrl" type="application/pdf" class="w-full h-full rounded" />
                   <img v-else :src="authProofUrl" alt="Auth Proof" class="w-full h-full object-contain rounded" />
                   
                   <a :href="authProofUrl" target="_blank" rel="noreferrer" class="absolute bottom-3 left-1/2 -translate-x-1/2 bg-white/90 backdrop-blur px-3 py-1.5 rounded-full text-purple-700 font-bold shadow-md border border-purple-100 hover:bg-white transition-colors text-xs text-center">
-                    Open File ↗
+                    Open preview ↗
                   </a>
                 </template>
                 <p v-else class="text-gray-400 italic m-0 text-sm">No authorization proof provided.</p>

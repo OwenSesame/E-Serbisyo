@@ -104,13 +104,65 @@ test('Booking, capacity, queue, payment and release on an isolated MySQL schema'
         const buffer = await sharp({create:{width:4,height:4,channels:3,background:'white'}}).png().toBuffer();
         const file = await processIDPhoto({buffer,mimetype:'image/png'});
         try {
-            const preview = token => api.get('/'+file).set('Authorization',token);
+            const url = '/api/review-files/request/' + ticket.request_id + '/requirement';
+            const preview = token => api.get(url).set('Authorization',token);
+            const adminToken = auth('Admin',2);
+            await api.get(url).expect(401);
             await preview(staff).expect(404);
             await sql.query('UPDATE document_requesttable SET requirement_file=? WHERE request_id=?',[file,ticket.request_id]);
             await api.get('/'+file).expect(401);
+            await api.get('/'+file).set('Authorization',adminToken).expect(404);
+            const list = await api.get('/api/staff/pending-requests').set('Authorization',staff).expect(200);
+            assert.equal(list.body.find(r=>r.request_id===ticket.request_id).requirement_file.url,url);
+            assert.ok(!list.text.includes(file));
+            const registration = '/api/review-files/registration/2/id';
+            await sql.query("UPDATE resident_profiletable SET id_proof_image=?,account_status='Pending' WHERE resident_id=2",[file]);
+            await api.get(registration).set('Authorization',staff).expect(403);
+            await api.get(registration).set('Authorization',adminToken).expect(200);
+            const approvals = await api.get('/api/admin/pending-residents').set('Authorization',adminToken).expect(200);
+            assert.equal(approvals.body[0].id_proof_image.url,registration);
+            await sql.query("UPDATE resident_profiletable SET id_proof_image=NULL,account_status='Active' WHERE resident_id=2");
+            await api.get(registration).set('Authorization',adminToken).expect(404);
             await preview(auth('Resident',3)).expect(403);
             await preview(auth('Admin',2)).expect(200);
-            await preview(staff).expect('Content-Type',/jpeg/).expect(200);
+            await preview(staff).expect('Cache-Control',/no-store/).expect('Content-Type',/jpeg/).expect(200);
+            await sql.query("UPDATE document_requesttable SET status='Ready to Print' WHERE request_id=?",[ticket.request_id]);
+            await preview(staff).expect(404);
+            await preview(adminToken).expect(404);
+            await sql.query("UPDATE document_requesttable SET status='Pending' WHERE request_id=?",[ticket.request_id]);
+            const {PDFDocument} = await import('pdf-lib');
+            const doc = await PDFDocument.create();
+            doc.addPage().drawText('Review page');
+            doc.addPage().drawText('Page two');
+            doc.setTitle('Internal test metadata');
+            const input = Buffer.from(await doc.save());
+            const pdf = await processIDPhoto({buffer:input,mimetype:'application/pdf'});
+            try {
+                await sql.query('UPDATE document_requesttable SET authorization_proof=? WHERE request_id=?',[pdf,ticket.request_id]);
+                const pdfResponse = await api.get(url.replace('requirement','authorization')).set('Authorization',staff)
+                    .buffer(true).parse((r,done)=>{const parts=[]; r.on('data',c=>parts.push(c));r.on('end',()=>done(null,Buffer.concat(parts)));})
+                    .expect('Content-Type',/pdf/).expect(200);
+                const copy = await PDFDocument.load(pdfResponse.body);
+                assert.equal(copy.getPageCount(),2);
+                assert.equal(copy.getTitle(),undefined);
+                assert.notDeepEqual(pdfResponse.body,input);
+                assert.deepEqual(await readFile(pdf),input);
+            } finally {
+                await sql.query('UPDATE document_requesttable SET authorization_proof=NULL WHERE request_id=?',[ticket.request_id]);
+                await unlink(pdf);
+            }
+            await api.post('/api/requests/submit').set('Authorization',auth('Resident',3))
+                .field({doc_type_id:'1',scheduled_date:day,purpose:'Test'})
+                .attach('requirement_file',Buffer.from('not readable'),'test.pdf').expect(400);
+            await sql.query("CREATE TRIGGER fixture_preview_audit_failure BEFORE INSERT ON audits_logstable FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='test audit failure'");
+            try {
+                await preview(staff).expect('Content-Type',/json/).expect(500);
+            } finally { await sql.query('DROP TRIGGER fixture_preview_audit_failure'); }
+            const events = await api.get('/api/admin/audit-logs').set('Authorization',adminToken).expect(200);
+            for(const [action,role] of [['Document Preview','Staff'],['Document Preview','Admin'],['Resident Preview Denied','Resident'],['Resident Upload Rejected','Resident']]) {
+                assert.ok(events.body.some(e=>e.action_type===action && e.user_role===role));
+            }
+            assert.ok(!events.text.includes(file));
             await sql.query('UPDATE barangay_officialstable SET can_review=0 WHERE official_id=1');
             await preview(staff).expect(403);
             await api.get('/api/admin/accounts').set('Authorization',staff).expect(403);

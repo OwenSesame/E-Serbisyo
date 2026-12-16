@@ -1,13 +1,14 @@
 import { ref, watch } from 'vue'
 import axios from 'axios'
-import { useToast } from './useToast'
+
 
 export function useUploadPreview(getPath) {
   const url = ref(null)
-  const toast = useToast()
+  const message = ref('')
 
   watch(getPath, async (path, _, onCleanup) => {
     url.value = null
+    message.value = path ? 'Preparing preview…' : ''
     if (!path) return
     const controller = new AbortController()
     let preview
@@ -16,8 +17,8 @@ export function useUploadPreview(getPath) {
       if (preview) URL.revokeObjectURL(preview)
     })
     try {
-      const filename = path.split(/[\\/]/).pop()
-      const { data } = await axios.get('/uploads/' + encodeURIComponent(filename), {
+      if (!path.url?.startsWith('/api/review-files/')) throw new Error('Invalid preview reference')
+      const { data } = await axios.get(path.url, {
         responseType: 'blob',
         signal: controller.signal
       })
@@ -26,10 +27,14 @@ export function useUploadPreview(getPath) {
         throw new Error('Unsupported document format')
       }
       preview = URL.createObjectURL(data)
+      message.value = ''
       url.value = preview
-    } catch {
-      if (!controller.signal.aborted) toast.error('Unable to open the uploaded document.')
+    } catch (error) {
+      if (controller.signal.aborted) return
+      message.value = error.response?.status === 422
+        ? 'Unreadable document. Request a valid, unlocked copy.'
+        : 'Preview unavailable. Close and reopen to retry.'
     }
   })
-  return url
+  return { url, message }
 }

@@ -6,6 +6,8 @@ import ReceiptModal from '../components/ReceiptModal.vue'
 import { useToast } from '../composables/useToast'
 
 const logs = ref([])
+const securityOnly = ref(false)
+const securityActions = new Set(['Document Preview','Preview Denied','Upload Rejected','Resident Preview Denied','Resident Upload Rejected'])
 const searchTerm = ref('')
 const dateFilter = ref('')
 const badgeCounts = ref({ pending: 0, ready: 0, residentApprovals: 0 })
@@ -62,7 +64,8 @@ onMounted(() => {
 
 const filteredLogs = computed(() => {
   return logs.value.filter(log => {
-    const matchesSearch = 
+    if (securityOnly.value && !securityActions.has(log.action_type)) return false
+    const matchesSearch =
       log.action_type.toLowerCase().includes(searchTerm.value.toLowerCase()) ||
       (log.details || '').toLowerCase().includes(searchTerm.value.toLowerCase()) ||
       (log.user_role || '').toLowerCase().includes(searchTerm.value.toLowerCase()) ||
@@ -126,7 +129,7 @@ const openReceipt = (details) => {
       </div>
 
       <!-- Filters -->
-      <div class="flex gap-5 mb-5 bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+      <div class="flex flex-wrap items-end gap-4 mb-5 bg-white p-5 rounded-xl shadow-sm border border-gray-100">
         <div class="flex-[2]">
           <label class="block text-xs font-bold text-gray-500 mb-1">SEARCH ACTIONS, USERS OR ROLES</label>
           <input 
@@ -144,7 +147,11 @@ const openReceipt = (details) => {
             class="w-full p-2.5 rounded-lg border border-gray-300 focus:outline-none focus:border-brand-blue"
           />
         </div>
-        <button @click="() => { searchTerm = ''; dateFilter = ''; }" class="self-end px-5 py-2.5 bg-gray-50 border border-gray-300 rounded-lg hover:bg-gray-100 transition font-medium text-gray-600">
+        <label class="flex items-center gap-2 py-3 text-sm font-medium text-slate-700">
+          <input v-model="securityOnly" type="checkbox" class="accent-blue-800" />
+          Document security only
+        </label>
+        <button @click="() => { searchTerm = ''; dateFilter = ''; securityOnly = false }" class="self-end px-5 py-2.5 bg-gray-50 border border-gray-300 rounded-lg hover:bg-gray-100 transition font-medium text-gray-600">
           Reset
         </button>
       </div>
@@ -186,6 +193,7 @@ const openReceipt = (details) => {
               <td class="py-4 px-5 align-top">
                 <span :class="[
                   'px-2.5 py-1 rounded-[4px] text-[11px] font-bold whitespace-nowrap',
+                  securityActions.has(log.action_type) ? (log.action_type === 'Document Preview' ? 'bg-blue-100 text-blue-800' : 'bg-red-100 text-red-800') :
                   log.action_type === 'Privilege Change' ? 'bg-amber-100 text-amber-800' :
                   log.action_type === 'Login' || log.action_type === 'Logout' ? 'bg-gray-100 text-gray-600' :
                   'bg-indigo-100 text-indigo-800'

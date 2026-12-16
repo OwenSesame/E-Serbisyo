@@ -276,7 +276,7 @@ router.get('/audit-logs', (req, res) => {
     const sql = `
         SELECT a.log_id, a.action_type, a.details, a.timestamp,
             CASE
-                WHEN a.action_type = 'Document Requested' THEN
+                WHEN a.action_type IN ('Document Requested','Resident Upload Rejected','Resident Preview Denied') THEN
                     CASE WHEN r.resident_id IS NULL THEN 'Unverified'
                          ELSE COALESCE(NULLIF(TRIM(CONCAT_WS(' ', NULLIF(TRIM(r.first_name), ''),
                               NULLIF(TRIM(r.middle_name), ''), NULLIF(TRIM(r.last_name), ''))), ''),
@@ -286,7 +286,7 @@ router.get('/audit-logs', (req, res) => {
                               NULLIF(TRIM(b.username), ''), 'Unverified')
             END AS user_name,
             CASE
-                WHEN a.action_type = 'Document Requested' THEN 'Resident'
+                WHEN a.action_type IN ('Document Requested','Resident Upload Rejected','Resident Preview Denied') THEN 'Resident'
                 WHEN a.user_id = 0 THEN 'System'
                 ELSE b.role
             END AS user_role
@@ -294,9 +294,9 @@ router.get('/audit-logs', (req, res) => {
         LEFT JOIN document_requesttable legacy ON a.action_type = 'Document Requested' AND a.user_id = 0
             AND a.details REGEXP '[(]Request #[0-9]+[)]$'
             AND legacy.request_id = CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(a.details, '#', -1), ')', 1) AS UNSIGNED)
-        LEFT JOIN resident_profiletable r ON a.action_type = 'Document Requested'
+        LEFT JOIN resident_profiletable r ON a.action_type IN ('Document Requested','Resident Upload Rejected','Resident Preview Denied')
             AND r.resident_id = COALESCE(NULLIF(a.user_id, 0), legacy.resident_id)
-        LEFT JOIN barangay_officialstable b ON a.action_type <> 'Document Requested' AND a.user_id = b.official_id
+        LEFT JOIN barangay_officialstable b ON a.action_type NOT IN ('Document Requested','Resident Upload Rejected','Resident Preview Denied') AND a.user_id = b.official_id
         LEFT JOIN payment_receipts p ON p.audit_id = a.log_id
         ORDER BY a.timestamp DESC, a.log_id DESC
     `;
@@ -317,6 +317,9 @@ router.get('/pending-residents', (req, res) => {
     `;
     db.query(sql, (err, results) => {
         if (err) return res.status(500).json({ error: "Database error" });
+        for (const row of results) {
+            if (row.id_proof_image) row.id_proof_image = {url:'/api/review-files/registration/' + row.resident_id + '/id'};
+        }
         res.json(results);
     });
 });

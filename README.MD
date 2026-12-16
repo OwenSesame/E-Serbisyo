@@ -90,3 +90,5 @@ Open `http://127.0.0.1:5000` for the frontend and API. When deploying the tunnel
 See [Phase 2 documentation and regression evidence](database/PHASE2.md) for the updated access, password and upload rules.
 
 See [Phase 3B account security and UAT notes](database/PHASE3B.md) for the session model and current password requirements.
+
+See [Phase 3C document review and UAT notes](database/PHASE3C.md) for document access, PDF requirements and audit events. Use Node.js 22 or later.

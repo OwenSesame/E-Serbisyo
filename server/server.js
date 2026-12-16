@@ -1,4 +1,5 @@
-import db from './db.js';
+import previewRoutes from './routes/preview.js';
+import { logRefusal } from './utils/documentEvent.js';
 import express from 'express';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -24,21 +25,7 @@ app.use(['/api','/uploads'], (req,res,next) => {
     next();
 });
 app.use(express.json());
-app.get('/uploads/:filename', verifyToken, requireRole(['Staff','Admin']), async (req,res) => {
-    if (!req.user.canReview) return res.sendStatus(403);
-    const name = req.params.filename;
-    if (/[\\/:]/.test(name) || !/\.(jpe?g|png|pdf)$/i.test(name)) return res.sendStatus(404);
-    const file = 'uploads/' + name;
-    const [rows] = await db.promise().query(`
-        SELECT 1 FROM document_requesttable r JOIN resident_profiletable p USING(resident_id)
-        WHERE r.status='Pending' AND ? IN (REPLACE(r.requirement_file,CHAR(92),'/'),
-            REPLACE(r.authorization_proof,CHAR(92),'/'),REPLACE(p.id_proof_image,CHAR(92),'/'))
-        UNION ALL SELECT 1 FROM resident_profiletable WHERE ? AND REPLACE(id_proof_image,CHAR(92),'/')=? LIMIT 1`,
-        [file, req.user.role === 'Admin', file]);
-    if (!rows.length) return res.sendStatus(404);
-    res.set('Content-Security-Policy', "default-src 'none'; sandbox");
-    res.sendFile(name, {root: 'uploads', cacheControl: false});
-});
+app.use('/api/review-files', previewRoutes);
 app.use('/uploads', verifyToken, (req,res) => res.sendStatus(404));
 
 // Set up routes
@@ -57,9 +44,12 @@ app.get(/^(?!\/(?:api|uploads|assets)(?:\/|$)).*/, (req, res, next) => {
 });
 
 // Global error handling middleware for Express
-app.use((err, req, res, next) => {
+app.use(async (err, req, res, next) => {
     if (err.name === 'MulterError') {
-        return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'Each file must be 5 MB or smaller.' : 'Unsupported file or unexpected upload field.' });
+        const tooLarge = err.code === 'LIMIT_FILE_SIZE';
+        await logRefusal(req.user,'Upload Rejected', (req.user ? 'Request attachment' : 'Registration ID') +
+            (tooLarge ? ' - size limit' : ' - unsupported format or field'));
+        return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'Each file must be 5 MB or smaller.' : 'Unsupported file or unexpected upload field. Use a readable JPG or PNG. Request PDFs must be unlocked and have 1–25 pages.' });
     }
     if (['ECONNREFUSED','ETIMEDOUT','PROTOCOL_CONNECTION_LOST','ECONNRESET','ER_CON_COUNT_ERROR'].includes(err.code) || err.message === 'Queue limit reached.') {
         res.set('Retry-After', '10');
