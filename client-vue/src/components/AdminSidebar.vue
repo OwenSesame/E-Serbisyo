@@ -1,4 +1,5 @@
 <script setup>
+import { signOut } from '../session'
 import PersonnelPassword from './PersonnelPassword.vue'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -18,8 +19,7 @@ const props = defineProps({
 })
 
 const handleLogout = () => {
-  localStorage.clear()
-  router.push('/')
+  signOut(router)
 }
 </script>
 

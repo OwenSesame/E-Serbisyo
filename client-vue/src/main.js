@@ -1,3 +1,4 @@
+import { clearSession } from './session'
 import { createApp } from 'vue'
 import './style.css'
 import App from './App.vue'
@@ -16,9 +17,7 @@ axios.interceptors.request.use(config => {
 })
 
 function endSession() {
-  for (const key of ['token','role','userRole','userId','residentId','firstName','canReview']) {
-    localStorage.removeItem(key)
-  }
+  clearSession()
   router.replace({ name: 'login' })
 }
 

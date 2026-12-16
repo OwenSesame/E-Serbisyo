@@ -10,7 +10,7 @@ const original = 'original-test-pass';
 const replacement = 'updated-test-pass';
 
 function change(role, currentPassword = original) {
-    const token = jwt.sign({ session: sessionTag('unused'), id: 7, role }, process.env.JWT_SECRET);
+    const token = jwt.sign({ sid:'fixture', session: sessionTag('unused'), id: 7, role }, process.env.JWT_SECRET);
     return request(app).put(endpoint).set('Authorization', 'Bearer ' + token)
         .send({ currentPassword, newPassword: replacement, official_id: 99 });
 }

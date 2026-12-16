@@ -23,7 +23,7 @@ assert.ok(Number.isInteger(port) && port > 0 && port <= 65535 && port !== 3306, 
 const config = { port, host: '127.0.0.1', user: process.env.TEST_DB_USER || 'root', password: process.env.TEST_DB_PASSWORD || '' };
 const api = request(app);
 let residentHash = 'unused';
-function auth(role, id) { return 'Bearer ' + jwt.sign({ session: sessionTag(role === 'Resident' && id === 1 ? residentHash : 'unused'), role, id }, process.env.JWT_SECRET); }
+function auth(role, id) { return 'Bearer ' + jwt.sign({ sid:role+id, session: sessionTag(role === 'Resident' && id === 1 ? residentHash : 'unused'), role, id }, process.env.JWT_SECRET); }
 
 test('Booking, capacity, queue, payment and release on an isolated MySQL schema', async t => {
     const admin = mysql.createConnection(config).promise();
@@ -65,6 +65,9 @@ test('Booking, capacity, queue, payment and release on an isolated MySQL schema'
     await sql.query("INSERT INTO barangay_officialstable (official_id,username,role,password_hash,can_review) VALUES (1,'staff','Staff','unused',1)");
     await sql.query("INSERT INTO barangay_officialstable (official_id,username,role,password_hash) VALUES (2,'admin','Admin','unused')");
     await sql.query("INSERT INTO document_templatetable (doc_type_id,doc_name) VALUES (1,'Test certificate')");
+    for (const [role,id] of [['Staff',1],['Admin',2],['Resident',1],['Resident',2],['Resident',3]]) {
+        await sql.query('INSERT INTO auth_sessions(session_id,account_role,account_id,expires_at) VALUES (?,?,?,NOW()+INTERVAL 1 HOUR)',[role+id,role,id]);
+    }
     const dates = await api.get('/api/requests/available-dates').expect(200);
     const day = dates.body[0].date;
     const submit = (id, date = day) => api.post('/api/requests/submit').set('Authorization', auth('Resident', id))
@@ -214,18 +217,70 @@ test('Booking, capacity, queue, payment and release on an isolated MySQL schema'
         ]) {
             const update = hash => sql.query('UPDATE ?? SET password_hash=? WHERE ??=?',[table,hash,column,id]);
             const login = password => api.post('/api/auth/login').send({role,identifier,password}).expect(200);
-            const currentPassword = 'test-original', newPassword = 'test-replacement';
+            const currentPassword = 'legacy8!', newPassword = 'test-replacement';
             await update(await bcrypt.hash(currentPassword,4));
             try {
+                const issue = async () => 'Bearer '+(await login(currentPassword)).body.token;
+                const expired = await issue();
+                const sid = jwt.decode(expired.slice(7)).sid;
+                await sql.query('UPDATE auth_sessions SET last_activity=NOW()-INTERVAL 16 MINUTE WHERE session_id=?',[sid]);
+                await api.get(url).set('Authorization',expired).expect(401);
+                await api.post('/api/auth/session/activity').set('Authorization',expired).expect(401);
+                const other = await issue();
+                await api.post('/api/auth/session/activity').set('Authorization',other).expect(204);
+                await api.post('/api/auth/logout').set('Authorization',other).expect(204);
+                await api.get(url).set('Authorization',other).expect(401);
                 const old = 'Bearer '+(await login(currentPassword)).body.token;
                 await api.get(url).set('Authorization',old).expect(200);
                 const resident = role === 'Resident';
+                await api.put(resident ? '/api/auth/profile/change-password/2' : '/api/auth/personnel/password')
+                    .set('Authorization',old).send({currentPassword,newPassword:'too-short'}).expect(400);
                 await api.put(resident ? '/api/auth/profile/change-password/2' : '/api/auth/personnel/password')
                     .set('Authorization',old).send({currentPassword,newPassword}).expect(resident ? 200 : 204);
                 await api.get(url).set('Authorization',old).expect(401);
                 await api.get(url).set('Authorization','Bearer '+(await login(newPassword)).body.token).expect(200);
             } finally { await update('unused'); }
         }
+    });
+    await t.test('registration OTP and lockouts persist across independent connections', async () => {
+        const original = transporter.sendMail;
+        const email = 'persist@example.invalid';
+        const send = () => api.post('/api/auth/send-registration-otp').send({email});
+        let otp;
+        transporter.sendMail = async ({html}) => { otp=html.match(/>(\d{6})</)[1]; };
+        try {
+            await send().expect(200);
+            const submitCode = code => api.post('/api/auth/register').send({email,otp:code,password:'long-test-phrase'});
+            await Promise.all(Array.from({length:5},()=>submitCode('000000').expect(400)));
+            await submitCode(otp).expect(400);
+            await send().expect(200);
+            await send().expect(200);
+            await send().expect(429);
+            await api.post('/api/auth/send-registration-otp/').send({email}).expect(429);
+            const login = () => api.post('/api/auth/login').send({role:'Resident',identifier:email,password:'fixture'});
+            for(let i=0;i<4;i++) await login().expect(400);
+            await login().expect(429);
+            await login().expect(429);
+            const [rows] = await sql.query('SELECT state_json FROM auth_limits');
+            assert.ok(rows.some(row=>JSON.parse(row.state_json).lock>Date.now()));
+            assert.ok(rows.some(row=>JSON.parse(row.state_json).codeHash));
+            await runtime.promise().end();
+            runtime = mysql.createPool({ ...credentials,port });
+            db.execute = runtime.execute.bind(runtime);
+            db.query = runtime.query.bind(runtime);
+            await login().expect(429);
+            await send().expect(429);
+            const register = () => api.post('/api/auth/register').send({
+                email,otp,password:'sample local passphrase',firstName:'Example',lastName:'New',
+                address:'Test',dateOfBirth:'1990-01-01',contactNumber:'000'
+            });
+            const responses = await Promise.all([register(),register()]);
+            assert.deepEqual(responses.map(r=>r.status).sort(),[201,400]);
+            await api.post('/api/admin/create-staff').set('Authorization',administrator)
+                .send({username:'fixture',full_name:'Fixture',password:'short'}).expect(400);
+            await api.put('/api/admin/staff/2/toggle-status').set('Authorization',administrator)
+                .send({status:'Suspended'}).expect(404);
+        } finally { transporter.sendMail = original; }
     });
     await t.test('setting changes and audit entries commit together', async () => {
         const settings = path => '/api/settings/' + path;
@@ -301,6 +356,7 @@ test('Booking, capacity, queue, payment and release on an isolated MySQL schema'
         assert.equal(captainAfterMissing.official_id,2);
 
         await api.put('/api/admin/staff/1/toggle-status').set('Authorization',administrator).send({status:'Active'}).expect(200);
+        await api.get('/api/staff/document-records').set('Authorization',staff).expect(401);
         await sql.query("CREATE TRIGGER fixture_captain_audit_fail BEFORE INSERT ON audits_logstable FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Captain audit failure'");
         try {
             await api.put('/api/admin/staff/1/toggle-captain').set('Authorization',administrator).expect(500);

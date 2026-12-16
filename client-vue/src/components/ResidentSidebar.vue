@@ -1,4 +1,5 @@
 <script setup>
+import { signOut } from '../session'
 import { useRouter } from 'vue-router'
 
 const router = useRouter()
@@ -8,8 +9,7 @@ const links = [
   { to: '/profile', label: 'Profile', icon: 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21v-2a8 8 0 0 1 16 0v2' }
 ]
 function logout() {
-  localStorage.clear()
-  router.push('/')
+  signOut(router)
 }
 </script>
 <template>

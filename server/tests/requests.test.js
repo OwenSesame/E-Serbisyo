@@ -9,7 +9,7 @@ import jwt from 'jsonwebtoken';
 
 // Helper to generate a valid test token
 const generateTestToken = (userId, role) => {
-    return jwt.sign({ session: sessionTag('unused'), id: userId, role: role }, process.env.JWT_SECRET || 'testsecret', { expiresIn: '1h' });
+    return jwt.sign({ sid:'fixture', session: sessionTag('unused'), id: userId, role: role }, process.env.JWT_SECRET || 'testsecret', { expiresIn: '1h' });
 };
 
 describe('Requests Routes (BR4)', () => {

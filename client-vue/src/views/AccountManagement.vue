@@ -26,11 +26,8 @@ function closeCreateForm() {
 
 const generatePassword = () => {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*'
-  let pwd = ''
-  for(let i=0; i<12; i++) {
-    pwd += chars.charAt(Math.floor(Math.random() * chars.length))
-  }
-  newStaff.value.password = pwd
+  const random = crypto.getRandomValues(new Uint32Array(18))
+  newStaff.value.password = Array.from(random, n => chars[n % chars.length]).join('')
 }
 
 const editModal = ref({
@@ -93,7 +90,7 @@ const handleAddStaff = async () => {
     fetchData()
     toast.success("New Staff Account Successfully Created!")
   } catch (error) {
-    toast.error("Error creating staff account. Username might be taken.")
+    toast.error(error.response?.data?.error || "Could not create staff account.")
   }
 }
 
@@ -298,11 +295,12 @@ const closeEditModal = () => {
           <div>
             <label class="block mb-2 text-sm text-gray-600 font-bold uppercase tracking-wide">Password</label>
             <div class="flex gap-2">
-              <input type="text" v-model="newStaff.password" required class="flex-1 p-3 rounded-lg border border-gray-300 bg-gray-50 outline-none focus:ring-2 focus:ring-brand-blue focus:border-brand-blue transition-colors font-mono" />
+              <input type="text" v-model="newStaff.password" minlength="12" autocomplete="new-password" required class="flex-1 p-3 rounded-lg border border-gray-300 bg-gray-50 outline-none focus:ring-2 focus:ring-brand-blue focus:border-brand-blue transition-colors font-mono" />
               <button type="button" @click="generatePassword" class="px-4 bg-gray-100 text-gray-700 rounded-lg font-bold hover:bg-gray-200 transition-colors text-xs border-none cursor-pointer border border-gray-300">
                 Generate
               </button>
             </div>
+            <p class="mt-1 text-sm text-gray-600">Use at least 12 characters and at most 72 UTF-8 bytes. Avoid common or repeated passwords.</p>
           </div>
           <div>
             <label class="block mb-2 text-sm text-gray-600 font-bold uppercase tracking-wide">Email Address <span class="lowercase text-gray-400 font-normal">(optional)</span></label>

@@ -25,11 +25,14 @@ export const verifyToken = (req, res, next) => {
     // 2. Verify the token
     try {
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        if (typeof decoded.sid !== 'string' || !decoded.sid) return res.sendStatus(401);
         const resident = decoded.role === 'Resident';
         const sql = resident
             ? "SELECT resident_id, password_hash FROM resident_profiletable WHERE resident_id = ? AND account_status = 'Active'"
             : "SELECT official_id, password_hash, can_review FROM barangay_officialstable WHERE official_id = ? AND role = ? AND account_status = 'Active'";
-        db.execute(sql, resident ? [decoded.id] : [decoded.id, decoded.role], (err, accounts) => {
+        const active = ' AND EXISTS (SELECT 1 FROM auth_sessions WHERE session_id=? AND account_role=? AND account_id=? AND last_activity > NOW(3)-INTERVAL 15 MINUTE AND expires_at > NOW(3))';
+        const identity = resident ? [decoded.id] : [decoded.id, decoded.role];
+        db.execute(sql + active, [...identity,decoded.sid,decoded.role,decoded.id], (err, accounts) => {
             if (err) return next(err);
             if (!accounts.length || !accounts[0].password_hash || decoded.session !== sessionTag(accounts[0].password_hash)) return res.status(401).json({ error: 'This session is no longer active. Please sign in again.' });
             req.user = { ...decoded, canReview: decoded.role === 'Admin' || !!accounts[0].can_review };

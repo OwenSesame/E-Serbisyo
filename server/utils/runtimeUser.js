@@ -10,7 +10,7 @@ export async function createRuntimeUser(admin, schema, user) {
             'SELECT, INSERT, UPDATE': ['resident_profiletable', 'barangay_officialstable',
                 'document_requesttable', 'document_templatetable', 'queue_managementtable',
                 'password_resettable', 'system_settingstable'],
-            'SELECT, INSERT, UPDATE, DELETE': ['date_specific_limitstable']
+            'SELECT, INSERT, UPDATE, DELETE': ['date_specific_limitstable', 'auth_sessions', 'auth_limits']
         };
         for (const [access, tables] of Object.entries(grants)) {
             for (const table of tables) {

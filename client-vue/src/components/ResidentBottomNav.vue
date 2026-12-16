@@ -1,12 +1,12 @@
 <script setup>
+import { signOut } from '../session'
 import { useRoute, useRouter } from 'vue-router'
 
 const route = useRoute()
 const router = useRouter()
 
 const handleLogout = () => {
-  localStorage.clear()
-  router.push('/')
+  signOut(router)
 }
 </script>
 

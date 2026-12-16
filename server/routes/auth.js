@@ -1,3 +1,5 @@
+import { mutate, emailLimit, verifyLogin, clearExpired } from '../utils/authState.js';
+import { validPassword, passwordHint } from '../utils/passwordPolicy.js';
 import express from 'express';
 import bcrypt from 'bcrypt';
 import { sessionTag, verifyToken, requireRole } from '../middleware/authMiddleware.js';
@@ -22,29 +24,18 @@ const loginLimiter = rateLimit({
     legacyHeaders: false,
 });
 
-// IN-MEMORY LOGIN ATTEMPT TRACKER
-const loginAttempts = new Map();
-// IN-MEMORY REGISTRATION OTP TRACKER (email -> { codeHash, expiresAt })
-const registrationOtps = new Map();
-
 const router = express.Router();
 const upload = uploads();
-const emailLimit = limit => rateLimit({
-    windowMs: 15 * 60 * 1000, limit,
-    keyGenerator: req => typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : 'invalid',
-    message: { error: 'Too many requests. Please wait 15 minutes before retrying.' }
-});
-setInterval(() => {
-    const now = Date.now();
-    for (const [key, value] of registrationOtps) if (value.expiresAt <= now) registrationOtps.delete(key);
-    for (const [key, value] of loginAttempts) if (value.last + 7200000 < now) loginAttempts.delete(key);
-}, 60000).unref();
+if (process.env.NODE_ENV !== 'test') {
+    setInterval(() => clearExpired().catch(err => console.error('Session cleanup failed',err.code)), 600000).unref();
+}
 
 // SEND REGISTRATION OTP
 router.post('/send-registration-otp', emailLimit(3), async (req, res) => {
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     if (email.length > 254 || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
 
+    const challenge = crypto.randomUUID();
     try {
         const [existing] = await db.promise().query('SELECT resident_id FROM Resident_ProfileTable WHERE email_address = ?', [email]);
         if (existing.length > 0) {
@@ -53,7 +44,9 @@ router.post('/send-registration-otp', emailLimit(3), async (req, res) => {
 
         const otp = crypto.randomInt(100000, 1000000).toString();
         const codeHash = await bcrypt.hash(otp, 10);
-        registrationOtps.set(email, { codeHash, attempts: 0, expiresAt: Date.now() + 10 * 60 * 1000 });
+        await mutate('otp:' + email, (state,now) => {
+            Object.assign(state, { challenge, codeHash, attempts:0, until:now+600000 });
+        });
 
         await transporter.sendMail({
             from: process.env.EMAIL_USER || '"Barangay Fortune E-Serbisyo" <no-reply@barangayfortune.gov.ph>',
@@ -71,7 +64,7 @@ router.post('/send-registration-otp', emailLimit(3), async (req, res) => {
 
         res.json({ message: 'Verification code sent to your email.' });
     } catch (err) {
-        registrationOtps.delete(email);
+        await mutate('otp:' + email, state => { if (state.challenge === challenge) state.until = 0; });
         console.error('Failed to send registration OTP:', err.code);
         res.status(503).json({ error: 'Unable to send verification email. Please try again.' });
     }
@@ -81,17 +74,18 @@ router.post('/send-registration-otp', emailLimit(3), async (req, res) => {
 // We add upload.single('id_proof') as a middleware
 router.post('/register', upload.single('id_proof'), async (req, res) => {
     const { firstName, lastName, middleName, dateOfBirth, civilStatus, address, contactNumber, email, password, otp } = req.body || {};
-    if (typeof password !== 'string' || !password) return res.status(400).json({error:'Enter a password.'});
+    if (!validPassword(password)) return res.status(400).json({error:passwordHint});
 
     // Claim the current code once, even when two requests finish comparison together.
     const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
-    const record = registrationOtps.get(normalizedEmail);
-    const valid = record && ++record.attempts <= 5 && record.expiresAt > Date.now()
-        && typeof otp === 'string' && /^\d{6}$/.test(otp.trim()) && await bcrypt.compare(otp.trim(), record.codeHash);
-    if (!valid || registrationOtps.get(normalizedEmail) !== record || record.expiresAt <= Date.now()) {
-        return res.status(400).json({ error: 'Invalid or expired verification code. Please request a new one.' });
-    }
-    registrationOtps.delete(normalizedEmail);
+    if (!normalizedEmail || normalizedEmail.length > 254) return res.status(400).json({error:'Enter a valid email address.'});
+    const valid = await mutate('otp:' + normalizedEmail, async state => {
+        if (!state.codeHash || ++state.attempts > 5) return false;
+        if (typeof otp !== 'string' || !/^\d{6}$/.test(otp.trim()) || !await bcrypt.compare(otp.trim(),state.codeHash) || Date.now() >= state.until) return false;
+        state.until = 0;
+        return true;
+    });
+    if (!valid) return res.status(400).json({error:'Invalid or expired verification code. Please request a new one.'});
     const idProofImage = req.file ? await processIDPhoto(req.file) : null;
 
     // FEATURE/BR19: Explicit Duplicate Email Verification
@@ -139,19 +133,9 @@ router.post('/login', loginLimiter, async (req, res) => {
 
     // --- Custom Incremental Lockout Logic ---
     identifier = identifier.trim();
+    if (!identifier || identifier.length > 254) return res.status(400).json({error:'Enter your login details.'});
     const group = role === 'Resident' ? 'resident' : 'personnel';
     const key = group + ':' + identifier.toLowerCase();
-    const attemptData = loginAttempts.get(key) || { count: 0, lockUntil: 0 };
-    attemptData.last = Date.now();
-    loginAttempts.set(key, attemptData);
-
-    if (attemptData.lockUntil > Date.now()) {
-        const remainingTime = Math.ceil((attemptData.lockUntil - Date.now()) / 1000);
-        const minutes = Math.floor(remainingTime / 60);
-        const seconds = remainingTime % 60;
-        return res.status(429).json({ error: `Too many failed attempts. Please try again in ${minutes}m ${seconds}s.` });
-    }
-
     // 1. Translate UI names to Database Roles
     let dbRole = role;
     if (role === 'Barangay Staff') dbRole = 'Staff';
@@ -171,76 +155,43 @@ router.post('/login', loginLimiter, async (req, res) => {
         queryParams = [identifier, dbRole];
     }
 
-    db.query(sql, queryParams, async (err, result) => {
-        if (err) {
-            console.error('Login failed:', err.code);
-            return res.status(500).json({ error: "Database error" });
-        }
-        
-        const handleFailedAttempt = () => {
-            attemptData.count += 1;
-            let lockDuration = 0;
-            
-            // Lockout every 5 attempts with increasing durations
-            if (attemptData.count % 5 === 0) {
-                if (attemptData.count === 5) lockDuration = 1 * 60 * 1000; // 1 min
-                else if (attemptData.count === 10) lockDuration = 5 * 60 * 1000; // 5 min
-                else if (attemptData.count === 15) lockDuration = 15 * 60 * 1000; // 15 min
-                else if (attemptData.count === 20) lockDuration = 30 * 60 * 1000; // 30 min
-                else if (attemptData.count >= 25) lockDuration = 60 * 60 * 1000; // 1 hour
-                
-                attemptData.lockUntil = Date.now() + lockDuration;
-            }
-            loginAttempts.set(key, attemptData);
-            
-            if (lockDuration > 0) {
-                const min = lockDuration / 60000;
-                return res.status(429).json({ error: `Too many failed attempts. Account locked for ${min} minute(s).` });
-            }
-            
-            return res.status(400).json({ error: "Invalid credentials" });
+    const [user] = await promisify(db.query.bind(db))(sql,queryParams);
+    const result = await verifyLogin(key, () => user && bcrypt.compare(password,user.password_hash));
+    if (result.wait) {
+        res.set('Retry-After',String(result.wait));
+        return res.status(429).json({error:'Too many attempts. Try again in ' + result.wait + ' seconds.'});
+    }
+    if (!result.valid) return res.status(400).json({error:'Invalid credentials'});
+    if (user.account_status !== 'Active') {
+        const messages = {
+            Pending: 'Account pending approval. Please wait for the admin to verify your registration.',
+            Rejected: 'Registration rejected. Please visit the Barangay Hall or try registering again.',
+            Suspended: 'Account suspended. Please contact the administrator.'
         };
+        return res.status(403).json({error:messages[user.account_status] || 'Account unavailable.'});
+    }
+    const resident = dbRole === 'Resident';
+    const userId = resident ? user.resident_id : user.official_id;
+    const sid = crypto.randomUUID();
+    const [created] = await db.promise().query(
+        "INSERT INTO auth_sessions(session_id,account_role,account_id,expires_at) SELECT ?,?,?,NOW(3)+INTERVAL 1 HOUR FROM " +
+        (resident ? 'resident_profiletable WHERE resident_id' : 'barangay_officialstable WHERE official_id') +
+        "=? AND BINARY password_hash=? AND account_status='Active'",
+        [sid,dbRole,userId,userId,user.password_hash]);
+    if (!created.affectedRows) return res.status(401).json({error:'Account changed. Please sign in again.'});
+    const token = jwt.sign({id:userId,role:dbRole,sid,session:sessionTag(user.password_hash)},process.env.JWT_SECRET,{expiresIn:'1h'});
+    res.json({message:'Login successful',token,role:dbRole,id:userId});
+});
 
-        if (result.length === 0) return handleFailedAttempt(); // Treat non-existent user as failed attempt to prevent enumeration
+router.post('/session/activity',verifyToken,async (req,res) => {
+    const [result] = await db.promise().query(
+        'UPDATE auth_sessions SET last_activity=NOW(3) WHERE session_id=? AND last_activity > NOW(3)-INTERVAL 15 MINUTE AND expires_at > NOW(3)',[req.user.sid]);
+    res.sendStatus(result.affectedRows ? 204 : 401);
+});
 
-        const user = result[0];
-
-        if (!await bcrypt.compare(password, user.password_hash)) return handleFailedAttempt();
-        // 3. Security Check for Suspended/Pending/Rejected Residents
-        if (dbRole === 'Resident') {
-            if (user.account_status === 'Suspended') {
-                return res.status(403).json({ error: "Account suspended. Please visit the Barangay Hall." });
-            }
-            if (user.account_status === 'Pending') {
-                return res.status(403).json({ error: "Account pending approval. Please wait for the admin to verify your registration." });
-            }
-            if (user.account_status === 'Rejected') {
-                return res.status(403).json({ error: "Registration rejected. Please visit the Barangay Hall or try registering again." });
-            }
-        } else {
-            // Staff / Admin check
-            if (user.account_status === 'Suspended') {
-                return res.status(403).json({ error: "Account suspended. Please contact the administrator." });
-            }
-        }
-
-        if (user.account_status !== 'Active') return res.status(403).json({ error: 'Account unavailable.' });
-
-        // 5. Generate Token and send response
-        // On successful login, clear the attempts tracking for this user
-        loginAttempts.delete(key);
-        
-        // Note: Residents use 'resident_id', Officials use 'official_id'
-        const userId = dbRole === 'Resident' ? user.resident_id : user.official_id;
-        const token = jwt.sign({ id: userId, role: dbRole, session: sessionTag(user.password_hash) }, process.env.JWT_SECRET, { expiresIn: '1h' });
-
-        res.json({ 
-            message: "Login successful", 
-            token, 
-            role: dbRole, // Send back the simple role for navigation logic
-            id: userId 
-        });
-    });
+router.post('/logout',verifyToken,async (req,res) => {
+    await db.promise().query('DELETE FROM auth_sessions WHERE session_id=?',[req.user.sid]);
+    res.sendStatus(204);
 });
 
 const personnelPasswordLimiter = rateLimit({
@@ -253,10 +204,8 @@ const personnelPasswordLimiter = rateLimit({
 
 router.put('/personnel/password', verifyToken, requireRole(['Staff', 'Admin']), personnelPasswordLimiter, async (req, res) => {
     const { currentPassword, newPassword } = req.body || {};
-    if (typeof currentPassword !== 'string' || !currentPassword || typeof newPassword !== 'string'
-        || newPassword.length < 8 || Buffer.byteLength(newPassword) > 72) {
-        return res.status(400).json({ error: 'Enter your current password and a new password of at least 8 characters and at most 72 bytes.' });
-    }
+    if (typeof currentPassword !== 'string' || !currentPassword || !validPassword(newPassword))
+        return res.status(400).json({error:passwordHint});
     const query = promisify(db.query.bind(db));
     const identity = [req.user.id, req.user.role];
     const account = "official_id = ? AND role = ? AND account_status = 'Active'";
@@ -311,7 +260,7 @@ router.put('/profile/update/:id', (req, res) => {
 // --- NEW: Resident Change Password ---
 router.put('/profile/change-password/:id', personnelPasswordLimiter, async (req, res) => {
     const { currentPassword, newPassword } = req.body || {};
-    if (typeof currentPassword !== "string" || typeof newPassword !== "string" || !newPassword.trim()) return res.status(400).json({ error: "Enter both passwords." });
+    if (typeof currentPassword !== 'string' || !validPassword(newPassword)) return res.status(400).json({error:passwordHint});
     const residentId = req.params.id;
 
     // 1. Fetch current hashed password
@@ -326,7 +275,7 @@ router.put('/profile/change-password/:id', personnelPasswordLimiter, async (req,
         const validPassword = await bcrypt.compare(currentPassword, user.password_hash);
         if (!validPassword) return res.status(400).json({ error: "Incorrect current password." });
 
-        // 3. Hash and update new password
+        if (currentPassword === newPassword) return res.status(400).json({error:'Choose a different new password.'});
         try {
             const hashedPassword = await bcrypt.hash(newPassword, 10);
             const updateSql = `UPDATE Resident_ProfileTable SET password_hash = ? WHERE resident_id = ? AND BINARY password_hash = ?`;
@@ -405,9 +354,8 @@ router.post('/forgot-password', emailLimit(3), async (req, res) => {
 // --- NEW: Reset Password ---
 router.post('/reset-password', emailLimit(10), async (req, res) => {
     const { email, token, newPassword } = req.body || {};
-    if (typeof email !== 'string' || typeof token !== 'string' || !token || typeof newPassword !== 'string'
-        || newPassword.length < 8 || Buffer.byteLength(newPassword) > 72)
-        return res.status(400).json({ error: 'Enter a valid reset token and a password of at least 8 characters and at most 72 bytes.' });
+    if (typeof email !== 'string' || typeof token !== 'string' || !token || !validPassword(newPassword))
+        return res.status(400).json({error:passwordHint});
 
     const outcome = await serializedTransaction('reset', async connection => {
         const [[record]] = await connection.query(`SELECT Reset_id, token_hash, is_used, expires_at > NOW() AS valid

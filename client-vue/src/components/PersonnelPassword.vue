@@ -49,8 +49,8 @@ async function save() {
       <form @submit.prevent="save">
         <fieldset :disabled="saving" class="space-y-4 mt-5">
           <label>Current password<input v-model="current" type="password" autocomplete="current-password" required autofocus></label>
-          <label>New password<input v-model="replacement" type="password" autocomplete="new-password" minlength="8" required aria-describedby="password-hint"></label>
-          <p id="password-hint" class="text-sm text-gray-600">Use at least 8 characters.</p>
+          <label>New password<input v-model="replacement" type="password" autocomplete="new-password" minlength="12" required aria-describedby="password-hint"></label>
+          <p id="password-hint" class="text-sm text-gray-600">Use at least 12 characters and at most 72 UTF-8 bytes. Avoid common or repeated passwords.</p>
           <label>Confirm new password<input v-model="confirmation" type="password" autocomplete="new-password" required></label>
           <p v-if="error" role="alert" class="text-sm text-red-700">{{ error }}</p>
           <div class="flex justify-end flex-wrap gap-3">

@@ -143,10 +143,11 @@ const handlePasswordChange = async () => {
             <label class="block mb-2 text-gray-700 font-bold text-sm">New Password</label>
             <input 
               type="password" 
-              v-model="passwordForm.newPassword" 
+              v-model="passwordForm.newPassword" minlength="12" autocomplete="new-password"
               required
               class="w-full p-3 rounded-lg border border-gray-300 text-base outline-none focus:ring-2 focus:ring-brand-blue"
             />
+            <p class="mt-1 text-sm text-gray-600">Use at least 12 characters and at most 72 UTF-8 bytes. Avoid common or repeated passwords.</p>
           </div>
 
           <div>

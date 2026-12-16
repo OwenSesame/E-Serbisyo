@@ -1,9 +1,10 @@
 <script setup>
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import axios from 'axios'
 
 const router = useRouter()
+const route = useRoute()
 const credentials = ref({
   role: 'Resident',
   identifier: '',
@@ -27,6 +28,9 @@ const handleLogin = async () => {
     const res = await axios.post('/api/auth/login', credentials.value)
     const userId = res.data.id || res.data.userId
     
+    localStorage.setItem('signedInAt', String(Date.now()))
+    localStorage.setItem('activityAt', String(Date.now()))
+    localStorage.removeItem('canReview')
     localStorage.setItem('token', res.data.token)
     localStorage.setItem('userId', userId)
     localStorage.setItem('role', res.data.role) // Vue pages expect 'role'
@@ -56,6 +60,8 @@ const handleLogin = async () => {
     </section>
     <section class="access" aria-labelledby="form-title">
       <div class="access-form">
+        <p v-if="route.query.reason === 'idle'" role="status" class="text-sm mb-3 text-amber-800">Signed out after 15 minutes of inactivity. Please sign in again.</p>
+        <p v-else-if="route.query.reason === 'expired'" role="status" class="text-sm mb-3 text-amber-800">Your session expired. Please sign in again.</p>
         <h2 id="form-title">{{ credentials.role === 'Resident' ? 'Resident sign in' : 'Personnel sign in' }}</h2>
         <p v-if="credentials.role === 'Resident'" class="register-link">New here? <RouterLink to="/register">Create a resident account</RouterLink></p>
         <form @submit.prevent="handleLogin">

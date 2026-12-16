@@ -1,3 +1,4 @@
+import { validPassword, passwordHint } from '../utils/passwordPolicy.js';
 import express from 'express';
 import db from '../db.js';
 import bcrypt from 'bcrypt';
@@ -134,6 +135,8 @@ router.put('/accounts/archive', async (req, res) => {
     const result = await serializedTransaction('admin', async connection => {
         const [update] = await connection.query(sql, [id]);
         if (!update.affectedRows) return { status: 404, error: 'Account not found or already archived.' };
+        await connection.query('DELETE FROM auth_sessions WHERE account_id=? AND account_role IN (?)',
+            [id, account_type === 'official' ? ['Admin','Staff'] : ['Resident']]);
         await auditWrite(connection, adminId, 'Account Archive', `Archived ${account_type} account (ID: ${id}).`);
         return { ok: true };
     });
@@ -196,7 +199,8 @@ router.get('/staff-list', (req, res) => {
 
 // POST: Create New Staff (with hashed password)
 router.post('/create-staff', async (req, res) => {
-    const { full_name, username, password, email_address } = req.body;
+    const { full_name, username, password, email_address } = req.body || {};
+    if (!validPassword(password)) return res.status(400).json({error:passwordHint});
     try {
         const hashedPassword = await bcrypt.hash(password, 10);
         await serializedTransaction('admin', async connection => {
@@ -233,10 +237,15 @@ router.put('/staff/:id/toggle-status', async (req, res) => {
     const staffId = req.params.id;
     const adminId = req.user.id;
 
-    await serializedTransaction('admin', async connection => {
-        await connection.query('UPDATE barangay_officialstable SET account_status = ? WHERE official_id = ?', [status, staffId]);
+    if (!['Active','Suspended'].includes(status)) return res.sendStatus(400);
+    const changed = await serializedTransaction('admin', async connection => {
+        const [result] = await connection.query("UPDATE barangay_officialstable SET account_status=? WHERE official_id=? AND role='Staff' AND account_status IN ('Active','Suspended')",[status,staffId]);
+        if (!result.affectedRows) return false;
+        if (status === 'Suspended') await connection.query("DELETE FROM auth_sessions WHERE account_role='Staff' AND account_id=?",[staffId]);
         await auditWrite(connection, adminId, 'Account Management', `Changed account status to ${status} for Staff ID: ${staffId}`);
+        return true;
     });
+    if (!changed) return res.sendStatus(404);
     res.json({ message: `Account status updated to ${status}.` });
 });
 

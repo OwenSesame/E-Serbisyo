@@ -88,3 +88,5 @@ npm run dev
 Open `http://127.0.0.1:5000` for the frontend and API. When deploying the tunnel, set `PUBLIC_APP_URL=https://fortune-eserbisyo.ragetech.dev` in `server/.env` and restart the app so password reset emails use the public hostname.
 
 See [Phase 2 documentation and regression evidence](database/PHASE2.md) for the updated access, password and upload rules.
+
+See [Phase 3B account security and UAT notes](database/PHASE3B.md) for the session model and current password requirements.

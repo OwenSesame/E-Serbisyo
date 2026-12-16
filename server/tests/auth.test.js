@@ -1,6 +1,6 @@
 import transporter from '../utils/mailer.js';
 async function issue(email) {
-    db.promise = () => ({query: async () => [[]]});
+
     let code;
     transporter.sendMail = async ({html}) => { code = html.match(/>(\d{6})</)[1]; };
     await request(app).post('/api/auth/send-registration-otp').send({ email }).expect(200);
@@ -11,7 +11,19 @@ import request from 'supertest';
 import app from '../server.js';
 import db from '../db.js'; // This will be the mocked version because NODE_ENV=test
 
-// No ESM unsupported jest.mocks
+const rows = new Map();
+process.env.JWT_SECRET ||= 'test-only';
+db.promise = () => ({
+    query: async () => [[]],
+    getConnection: async () => ({
+        beginTransaction: async () => {}, commit: async () => {}, rollback: async () => {}, release: () => {},
+        async query(sql,params) {
+            if (sql.startsWith('SELECT')) return [[rows.get(params[0]) || {expires_ms:0}]];
+            if (sql.startsWith('UPDATE')) rows.set(params[2],{state_json:params[0],expires_ms:params[1]});
+            if (sql.startsWith('DELETE')) rows.delete(params[0]);
+        }
+    })
+});
 
 describe('Auth Routes (BR19)', () => {
     
@@ -36,7 +48,7 @@ describe('Auth Routes (BR19)', () => {
                 firstName: 'Test',
                 lastName: 'User',
                 email: 'duplicate@example.com', otp: await issue('duplicate@example.com'),
-                password: 'password123'
+                password: 'local-unique-phrase'
             });
 
         expect(response.status).toBe(409);
@@ -65,7 +77,7 @@ describe('Auth Routes (BR19)', () => {
                 firstName: 'New',
                 lastName: 'User',
                 email: 'unique@example.com', otp: await issue('unique@example.com'),
-                password: 'password123'
+                password: 'local-unique-phrase'
             });
 
         expect(response.status).toBe(201);
@@ -107,4 +119,9 @@ it('rejects undecodable ID images before inserting a resident', async () => {
     const otp = await issue(email);
     await request(app).post('/api/auth/register').field({email, otp, password:'test-password'})
         .attach('id_proof',Buffer.from('invalid image'),'photo.jpg').expect(400);
+});
+
+it.each(['short','password123456','a'.repeat(14),'😀'.repeat(19)])('rejects weak or oversized new passwords', async password => {
+    const response = await request(app).post('/api/auth/register').send({password}).expect(400);
+    expect(response.body.error).toContain('12 characters');
 });
