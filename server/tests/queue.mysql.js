@@ -1,3 +1,4 @@
+import { createRuntimeUser } from '../utils/runtimeUser.js';
 import { migratePayments } from '../utils/migratePayments.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -30,16 +31,32 @@ test('Booking, capacity, queue, payment and release on an isolated MySQL schema'
     await admin.query('CREATE DATABASE ??', [schema]);
     const pool = mysql.createPool({ ...config, database: schema });
     const sql = pool.promise();
+    const appUser = 'app_' + randomUUID().replaceAll('-', '').slice(0,20);
+    let runtime;
     t.after(async () => {
+        if (runtime) await runtime.promise().end();
+        await admin.query("DROP USER IF EXISTS ?@'127.0.0.1'", [appUser]);
         await sql.end();
         try { await admin.query('DROP DATABASE ??', [schema]); } finally { await admin.end(); }
     });
     // Use only schema definitions from the installation dump, never resident records.
     const dump = await readFile(new URL('../../database/barangay_system.sql', import.meta.url), 'utf8');
     for (const [ddl] of dump.matchAll(/^(?:CREATE TABLE|ALTER TABLE) [\s\S]*?;/gm)) await sql.query(ddl);
-    db.execute = pool.execute.bind(pool);
-    db.query = pool.query.bind(pool);
-    db.promise = () => sql;
+    const credentials = await createRuntimeUser(admin, schema, appUser);
+    runtime = mysql.createPool({ ...credentials, port });
+    db.execute = runtime.execute.bind(runtime);
+    db.query = runtime.query.bind(runtime);
+    db.promise = () => runtime.promise();
+    await t.test('application identity has no schema administration or receipt rewriting grants', async () => {
+        const [[row]] = await db.promise().query('SELECT CURRENT_USER() AS account');
+        assert.equal(row.account, appUser+'@127.0.0.1');
+        for (const table of ['payment_receipts','audits_logstable']) {
+            await assert.rejects(db.promise().query('DELETE FROM ?? WHERE 1=0',[table]), {code:'ER_TABLEACCESS_DENIED_ERROR'});
+        }
+        await assert.rejects(db.promise().query('UPDATE payment_receipts SET amount_paid=0 WHERE 1=0'), {code:'ER_TABLEACCESS_DENIED_ERROR'});
+        const [grants] = await db.promise().query('SHOW GRANTS');
+        assert.doesNotMatch(JSON.stringify(grants), /GRANT (ALL|CREATE|ALTER|DROP)|WITH GRANT OPTION/);
+    });
     for (const id of [1, 2, 3]) {
         await sql.query(`INSERT INTO resident_profiletable
             (resident_id,first_name,last_name,date_of_birth,addres_street,contact_number,email_address,password_hash,account_status)

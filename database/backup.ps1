@@ -8,8 +8,17 @@ $flags = @('--single-transaction','--quick','--hex-blob','--routines','--events'
 $c = @('--no-defaults','--host=127.0.0.1','--port=43332','-uroot')
 & "$b\mysqldump.exe" --no-defaults --host=127.0.0.1 --port=3306 -uroot @flags "--result-file=$d\db.sql" barangay_system
 if ($LASTEXITCODE) { throw 'Production export failed' }
-Copy-Item "$PSScriptRoot\..\server\uploads" $d -Recurse
+Copy-Item "$PSScriptRoot\..\server\uploads" $d -Recurse -Force
 Copy-Item "$b\my.ini" $d
+$uploads = (Resolve-Path "$PSScriptRoot\..\server\uploads").Path
+$manifest = foreach ($file in Get-ChildItem -LiteralPath $uploads -File -Recurse -Force) {
+    $relative = $file.FullName.Substring($uploads.Length + 1)
+    $copy = Join-Path "$d\uploads" $relative
+    $fileHash = (Get-FileHash -LiteralPath $file.FullName).Hash
+    if ((Get-FileHash -LiteralPath $copy).Hash -ne $fileHash) { throw 'Upload verification failed' }
+    [PSCustomObject]@{Path=$relative; SHA256=$fileHash}
+}
+$manifest | Export-Csv "$d\uploads.csv" -NoTypeInformation -Encoding UTF8
 $work = Join-Path $d 'restore-test'
 & "$b\mysql_install_db.exe" "--datadir=$work"
 if ($LASTEXITCODE) { throw 'Cannot initialize restore instance' }
@@ -43,3 +52,15 @@ if ((Resolve-Path -LiteralPath $work).Path -eq "$d\restore-test" -and !(Get-Item
 }
 $hash | Set-Content "$d\verified.sha256" -Encoding ASCII
 Write-Output "Verified $d"
+
+# Keep a recoverable copy even when semantic checks report a data problem.
+& "$PSScriptRoot\mirror.ps1" -Directory $d
+& "$PSScriptRoot\check-integrity.ps1" | Tee-Object -FilePath "$d\integrity.txt"
+$config = Join-Path $env:LOCALAPPDATA 'E-Serbisyo\archive.json'
+if (Test-Path -LiteralPath $config) {
+    $archiveRoot = (Get-Content -LiteralPath $config -Raw | ConvertFrom-Json).destination
+    $archive = Join-Path $archiveRoot ((Split-Path $d -Leaf) + '.fortune')
+    (Get-FileHash -LiteralPath $archive).Hash | Set-Content "$d\managed-v1.sha256" -Encoding ASCII
+    . "$PSScriptRoot\retention.ps1"
+    Remove-ExpiredLocalCopies -Root $root -ArchiveRoot $archiveRoot
+}
