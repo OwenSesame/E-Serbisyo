@@ -21,42 +21,29 @@ async function auditWrite(connection, adminId, action, details) {
     );
 }
 
-// GET: Fetch Admin Dashboard Statistics
-router.get('/dashboard-stats', (req, res) => {
-    const stats = {};
-    
-    // 1. Total Registered Residents (Active/approved only)
-    db.query(`SELECT COUNT(*) as count FROM Resident_ProfileTable WHERE account_status = 'Active'`, (err1, res1) => {
-        if (err1) return res.status(500).json({ error: "Database error" });
-        stats.totalResidents = res1[0].count;
-        
-        // 2. Active Queue (Anything not finished)
-        db.query(`SELECT COUNT(*) as count FROM Document_RequestTable WHERE status NOT IN ('Released', 'Cancelled', 'Rejected')`, (err2, res2) => {
-            if (err2) return res.status(500).json({ error: "Database error" });
-            stats.activeQueue = res2[0].count;
-            
-            // 3. Pending Action
-            db.query(`SELECT COUNT(*) as count FROM Document_RequestTable WHERE status = 'Pending'`, (err3, res3) => {
-                if (err3) return res.status(500).json({ error: "Database error" });
-                stats.awaitingApproval = res3[0].count;
-                
-                // 4. Data for Donut Chart (Top Reasons)
-                db.query(`SELECT purpose as name, COUNT(*) as value FROM Document_RequestTable WHERE purpose IS NOT NULL AND purpose != '' GROUP BY purpose ORDER BY value DESC LIMIT 4`, (err4, res4) => {
-                    if (err4) console.error(err4);
-                    stats.topReasons = res4 || [];
-                    
-                    // 5. Data for Bar Chart (Most Frequent Documents)
-                    db.query(`SELECT d.doc_name as name, COUNT(r.request_id) as value FROM Document_RequestTable r JOIN Document_TemplateTable d ON r.doc_type_id = d.doc_type_id GROUP BY d.doc_name ORDER BY value DESC LIMIT 4`, (err5, res5) => {
-                        if (err5) console.error(err5);
-                        stats.frequentDocs = res5 || [];
-                        
-                        // Send all the compiled math to the frontend!
-                        res.json(stats);
-                    });
-                });
-            });
-        });
-    });
+// One statement gives metrics, badges and charts the same database snapshot.
+router.get('/dashboard-stats', async (req, res) => {
+    const [rows] = await db.promise().query(`
+        SELECT 'metrics' AS kind, NULL AS name, NULL AS value,
+            (SELECT COUNT(*) FROM resident_profiletable WHERE account_status='Active') AS totalResidents,
+            (SELECT COUNT(*) FROM resident_profiletable WHERE account_status='Pending') AS residentApprovals,
+            COUNT(CASE WHEN status NOT IN ('Released','Cancelled','Rejected') THEN 1 END) AS activeQueue,
+            COUNT(CASE WHEN status='Pending' THEN 1 END) AS awaitingApproval,
+            COUNT(CASE WHEN status IN ('Ready to Print','Waiting for Printing','Ready for Pickup') THEN 1 END) AS ready
+        FROM document_requesttable
+        UNION ALL
+        (SELECT 'reason', purpose, COUNT(*), NULL, NULL, NULL, NULL, NULL
+         FROM document_requesttable WHERE TRIM(purpose) <> ''
+         GROUP BY purpose ORDER BY COUNT(*) DESC, purpose LIMIT 4)
+        UNION ALL
+        (SELECT 'doc', d.doc_name, COUNT(*), NULL, NULL, NULL, NULL, NULL
+         FROM document_requesttable r JOIN document_templatetable d USING(doc_type_id)
+         GROUP BY d.doc_name ORDER BY COUNT(*) DESC, d.doc_name LIMIT 4)
+        ORDER BY value DESC, name`);
+    const { totalResidents, residentApprovals, activeQueue, awaitingApproval, ready } = rows.find(row => row.kind === 'metrics');
+    const chart = kind => rows.filter(row => row.kind === kind).map(({name,value}) => ({name,value}));
+    res.json({ totalResidents, activeQueue, awaitingApproval, topReasons: chart('reason'),
+        frequentDocs: chart('doc'), badgeCounts: { pending: awaitingApproval, ready, residentApprovals } });
 });
 
 // GET: Fetch ALL users with every detail needed for tables and editing

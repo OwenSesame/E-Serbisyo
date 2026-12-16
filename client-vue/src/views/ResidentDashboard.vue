@@ -1,5 +1,6 @@
 <script setup>
-import { ref, onMounted, onUnmounted, computed } from 'vue'
+import { useDashboardSync } from '../composables/useDashboardSync'
+import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import axios from 'axios'
 import ResidentSidebar from '../components/ResidentSidebar.vue'
@@ -10,10 +11,9 @@ const router = useRouter()
 const toast = useToast()
 
 const history = ref([])
-const loadState = ref('loading')
-const lastUpdated = ref('')
-let refreshId = 0
-let interval = null
+const { loadState, lastUpdated, refresh: fetchMyData } = useDashboardSync(
+  '/api/requests/history/' + localStorage.getItem('userId'), rows => { history.value = rows }
+)
 
 const isConfirmModalOpen = ref(false)
 const requestToCancel = ref(null)
@@ -27,33 +27,6 @@ const getDisplayStatus = (dbStatus, orNumber) => {
   if (dbStatus === 'Released') return 'Completed / Picked Up'
   return dbStatus
 }
-
-const fetchMyData = async () => {
-  const id = ++refreshId
-  try {
-    const myId = localStorage.getItem('userId')
-    if (!myId) return router.push('/')
-
-    const historyResponse = await axios.get(`/api/requests/history/${myId}`)
-    if (id !== refreshId) return
-    lastUpdated.value = new Date().toLocaleString('en-PH')
-    history.value = historyResponse.data
-    loadState.value = 'ready'
-  } catch (error) {
-    if (id !== refreshId) return
-    loadState.value = 'error'
-    console.error("Dashboard sync error:", error)
-  }
-}
-
-onMounted(() => {
-  fetchMyData()
-  interval = setInterval(fetchMyData, 5000)
-})
-
-onUnmounted(() => {
-  if (interval) clearInterval(interval)
-})
 
 const activeRequests = computed(() => {
   return history.value.filter(req => 
@@ -103,7 +76,7 @@ const confirmCancel = async () => {
       <section class="mb-8" aria-labelledby="active-title">
         <h2 id="active-title" class="text-xl font-bold mb-4">Active requests</h2>
         <p v-if="lastUpdated" class="mb-2 text-sm text-gray-600">Last updated {{ lastUpdated }}</p>
-        <p v-if="loadState === 'error'" role="status" class="mb-3 text-sm font-semibold text-amber-800">Unable to refresh your requests. Retrying automatically.</p>
+        <p v-if="loadState === 'error'" role="status" class="mb-3 text-sm font-semibold text-amber-800">Unable to refresh your requests. Retrying automatically. <button class="underline" @click="fetchMyData">Retry now</button></p>
         <div v-if="activeRequests.length" class="request-grid">
           <article v-for="queue in activeRequests" :key="queue.request_id" class="request-card">
             <h3>{{ queue.doc_name && queue.doc_name !== 'undefined' ? queue.doc_name : 'Document request' }}</h3>

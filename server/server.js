@@ -61,6 +61,10 @@ app.use((err, req, res, next) => {
     if (err.name === 'MulterError') {
         return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'Each file must be 5 MB or smaller.' : 'Unsupported file or unexpected upload field.' });
     }
+    if (['ECONNREFUSED','ETIMEDOUT','PROTOCOL_CONNECTION_LOST','ECONNRESET','ER_CON_COUNT_ERROR'].includes(err.code) || err.message === 'Queue limit reached.') {
+        res.set('Retry-After', '10');
+        return res.status(503).json({error:'Database temporarily unavailable. Refresh before trying again.'});
+    }
     if (err.status === 503) return res.status(503).json({ error: 'Service unavailable. Please try again.' });
     if ([400,404,413].includes(err.status)) return res.status(err.status).json({error:'Invalid request or unavailable file.'});
     console.error('Express Error:', err.code || err.name);

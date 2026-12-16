@@ -30,12 +30,16 @@ if (process.env.NODE_ENV === 'test') {
         database: process.env.DB_NAME,
         waitForConnections: true,
         connectionLimit: 10,
-        queueLimit: 0
+        queueLimit: 50,
+        connectTimeout: 5000,
+        enableKeepAlive: true,
+        maxIdle: 5,
+        idleTimeout: 60000
     });
 
     db.getConnection((err, connection) => {
         if (err) {
-            console.error('Error connecting to the database:', err.message);
+            console.error('Error connecting to the database:', err.code);
             return;
         }
         if (connection) {

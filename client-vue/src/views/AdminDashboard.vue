@@ -1,7 +1,7 @@
 <script setup>
+import { useDashboardSync } from '../composables/useDashboardSync'
 import { ref, onMounted, onUnmounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
-import axios from 'axios'
 import { Doughnut } from 'vue-chartjs'
 import { Chart as ChartJS, Tooltip, ArcElement } from 'chart.js'
 import AdminSidebar from '../components/AdminSidebar.vue'
@@ -16,7 +16,6 @@ const stats = ref({
   topReasons: [],
   frequentDocs: []
 })
-const isStatsLoading = ref(true)
 const badgeCounts = ref({ pending: 0, ready: 0, residentApprovals: 0 })
 const currentTime = ref('')
 const currentDate = ref('')
@@ -57,50 +56,16 @@ const updateDateTime = () => {
   currentDate.value = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
 }
 
-const fetchStats = async () => {
-  try {
-    const response = await axios.get('/api/admin/dashboard-stats')
-    stats.value = response.data
-  } catch (error) {
-    console.error("Failed to fetch admin stats", error)
-  } finally {
-    isStatsLoading.value = false
-  }
-}
-
-const fetchCounts = async () => {
-  try {
-    const [requestsRes, residentsRes] = await Promise.all([
-      axios.get('/api/staff/pending-requests'),
-      axios.get('/api/admin/pending-residents')
-    ])
-    const pending = requestsRes.data.filter(req => req.status === 'Pending').length
-    const printAndPickup = requestsRes.data.filter(req => 
-      ['Ready to Print', 'Waiting for Printing', 'Ready for Pickup'].includes(req.status)
-    ).length
-    const residentApprovals = residentsRes.data.length
-    badgeCounts.value = { pending, ready: printAndPickup, residentApprovals }
-  } catch (error) {
-    console.error("Failed to fetch notification counts", error)
-  }
-}
+const { loadState, lastUpdated, refresh } = useDashboardSync('/api/admin/dashboard-stats', data => {
+  stats.value = data
+  badgeCounts.value = data.badgeCounts
+}, 10000)
 
 onMounted(() => {
   updateDateTime()
   timeInterval = setInterval(updateDateTime, 1000)
-  
-  fetchStats()
-  fetchCounts()
-  const dataInterval = setInterval(() => {
-    fetchStats()
-    fetchCounts()
-  }, 10000)
-
-  onUnmounted(() => {
-    clearInterval(timeInterval)
-    clearInterval(dataInterval)
-  })
 })
+onUnmounted(() => clearInterval(timeInterval))
 
 const largestCount = computed(() => Math.max(1, ...stats.value.frequentDocs.map(doc => Number(doc.value))))
 const colors = ['#2563eb', '#0e8069', '#b45309', '#7956b5']
@@ -175,6 +140,12 @@ const donutChartOptions = {
         </div>
       </div>
 
+      <div v-if="loadState === 'error'" role="status" class="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        Unable to refresh. {{ lastUpdated ? 'Showing data from ' + lastUpdated + '.' : 'Dashboard data is unavailable.' }}
+        <button class="font-semibold underline ml-2" @click="refresh">Retry now</button>
+      </div>
+      <p v-if="loadState === 'loading'" role="status">Loading dashboard…</p>
+      <template v-if="lastUpdated">
       <!-- Quick Metrics -->
       <div class="metric-grid mb-5">
         <RouterLink :to="{ name: 'account-management', query: { tab: 'residents' } }" class="dashboard-card flex items-center gap-4 cursor-pointer hover:shadow-md transition-all border border-transparent hover:border-brand-blue bg-white p-4 rounded-xl">
@@ -217,8 +188,7 @@ const donutChartOptions = {
             <svg class="w-5 h-5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
             <h3 class="text-lg font-bold text-gray-700 m-0">Most requested documents</h3>
           </div>
-          <p v-if="isStatsLoading">Loading chart data…</p>
-          <ol v-else-if="stats.frequentDocs.length" class="bars">
+          <ol v-if="stats.frequentDocs.length" class="bars">
             <li v-for="doc in stats.frequentDocs" :key="doc.name">
               <div class="bar-label"><span>{{ doc.name }}</span><strong>{{ doc.value }}</strong></div>
               <div class="bar-track" aria-hidden="true"><div :style="{ width: (100 * doc.value / largestCount) + '%' }"></div></div>
@@ -233,8 +203,7 @@ const donutChartOptions = {
             <svg class="w-5 h-5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z"></path></svg>
             <h3 class="text-lg font-bold text-gray-700 m-0">Top request purposes</h3>
           </div>
-          <p v-if="isStatsLoading">Loading chart data…</p>
-          <div v-else-if="stats.topReasons.length" class="reason-layout">
+          <div v-if="stats.topReasons.length" class="reason-layout">
             <div class="purpose-chart">
               <Doughnut :data="donutChartData" :options="donutChartOptions" aria-label="Requests by purpose" />
               <div class="ring-total"><strong>{{ visibleTotal }}</strong><small>Requests</small></div>
@@ -250,6 +219,7 @@ const donutChartOptions = {
           <p v-else>No request purposes available.</p>
         </div>
       </div>
+      </template>
     </div>
   </div>
 </template>

@@ -326,18 +326,26 @@ router.get('/profile/:id', (req, res) => {
     });
 });
 
-// GET: Dashboard Stats for Staff
-router.get('/dashboard-stats', (req, res) => {
-    const stats = {};
-    // Count only active requests for the staff view
-    db.query(`SELECT 
-        (SELECT COUNT(*) FROM Document_RequestTable WHERE status = 'Pending') as pending,
-        (SELECT COUNT(*) FROM Document_RequestTable WHERE status IN ('Waiting for Printing','Ready to Print')) as ready,
-        (SELECT COUNT(*) FROM Document_RequestTable WHERE status = 'Released') as released`, 
-    (err, results) => {
-        if (err) return res.status(500).json({ error: "Database error" });
-        res.json(results[0]);
-    });
+// Keep counts even when the recent task list is empty.
+router.get('/dashboard-stats', async (req, res) => {
+    const [rows] = await db.promise().query(`
+        SELECT totals.*, recent.* FROM (
+            SELECT COUNT(CASE WHEN status='Pending' THEN 1 END) AS pending,
+                   COUNT(CASE WHEN status IN ('Waiting for Printing','Ready to Print') THEN 1 END) AS ready,
+                   COUNT(CASE WHEN status='Ready for Pickup' THEN 1 END) AS pickup,
+                   COUNT(CASE WHEN status='Released' THEN 1 END) AS released
+            FROM document_requesttable
+        ) totals LEFT JOIN (
+            SELECT r.request_id,r.status,r.date_requested,p.first_name,p.last_name,d.doc_name
+            FROM document_requesttable r JOIN resident_profiletable p USING(resident_id)
+            JOIN document_templatetable d USING(doc_type_id)
+            WHERE r.status IN ('Pending','Waiting for Printing','Ready to Print','Ready for Pickup')
+            ORDER BY r.date_requested DESC,r.request_id DESC LIMIT 5
+        ) recent ON 1=1 ORDER BY recent.date_requested DESC,recent.request_id DESC`);
+    const { pending, ready, pickup, released } = rows[0];
+    const recentTasks = rows.filter(row => row.request_id != null)
+        .map(({request_id,status,first_name,last_name,doc_name}) => ({request_id,status,first_name,last_name,doc_name}));
+    res.json({ pending, ready, pickup, released, canReview: req.user.canReview, recentTasks });
 });
 
 export default router;

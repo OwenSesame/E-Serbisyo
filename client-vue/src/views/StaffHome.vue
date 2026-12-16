@@ -1,7 +1,7 @@
 <script setup>
+import { useDashboardSync } from '../composables/useDashboardSync'
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
-import axios from 'axios'
 import StaffSidebar from '../components/StaffSidebar.vue'
 
 const router = useRouter()
@@ -15,8 +15,6 @@ const recentTasks = ref([])
 const currentTime = ref('')
 const currentDate = ref('')
 const canReview = ref(false)
-const isStatsLoading = ref(true)
-let interval = null
 let clockInterval
 
 const updateDateTime = () => {
@@ -25,46 +23,20 @@ const updateDateTime = () => {
   currentDate.value = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
 }
 
-const fetchStaffData = async () => {
-  const staffId = localStorage.getItem('userId')
-  if (!staffId) return
-
-  try {
-    const profileRes = await axios.get(`/api/staff/profile/${staffId}`)
-    canReview.value = Number(profileRes.data.can_review) === 1
-    localStorage.setItem('canReview', profileRes.data.can_review)
-
-    const res = await axios.get('/api/staff/pending-requests')
-    const pending = res.data.filter(r => r.status === 'Pending')
-    const ready = res.data.filter(r => r.status === 'Ready to Print' || r.status === 'Waiting for Printing')
-    const pickup = res.data.filter(r => r.status === 'Ready for Pickup')
-    
-    stats.value.totalPending = pending.length
-    stats.value.totalReady = ready.length
-    stats.value.totalPickup = pickup.length
-    counts.value = { pending: pending.length, ready: ready.length + pickup.length }
-    recentTasks.value = [...res.data].sort((a, b) =>
-      Date.parse(b.date_requested) - Date.parse(a.date_requested) || b.request_id - a.request_id
-    ).slice(0, 5)
-  } catch (error) {
-    console.error("Failed to fetch staff data", error)
-  } finally {
-    isStatsLoading.value = false
-  }
-}
+const { loadState, lastUpdated, refresh } = useDashboardSync('/api/staff/dashboard-stats', data => {
+  canReview.value = data.canReview
+  localStorage.setItem('canReview', data.canReview ? '1' : '0')
+  stats.value = { totalPending: data.pending, totalReady: data.ready, totalPickup: data.pickup }
+  counts.value = { pending: data.pending, ready: data.ready + data.pickup }
+  recentTasks.value = data.recentTasks
+})
 
 onMounted(() => {
-  canReview.value = localStorage.getItem('canReview') === '1'
   updateDateTime()
   clockInterval = setInterval(updateDateTime, 1000)
-  fetchStaffData()
-  interval = setInterval(fetchStaffData, 5000)
 })
+onUnmounted(() => clearInterval(clockInterval))
 
-onUnmounted(() => {
-  clearInterval(clockInterval)
-  clearInterval(interval)
-})
 </script>
 
 <template>
@@ -87,6 +59,12 @@ onUnmounted(() => {
         </div>
       </div>
 
+      <div v-if="loadState === 'error'" role="status" class="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        Unable to refresh. {{ lastUpdated ? 'Showing data from ' + lastUpdated + '.' : 'Dashboard data is unavailable.' }}
+        <button class="font-semibold underline ml-2" @click="refresh">Retry now</button>
+      </div>
+      <p v-if="loadState === 'loading'" role="status">Loading dashboard…</p>
+      <template v-if="lastUpdated">
       <!-- Quick Metrics -->
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
         <!-- Tasks to Review: shows access card if no privilege -->
@@ -170,16 +148,14 @@ onUnmounted(() => {
                   <span v-else class="text-gray-300 text-xs">—</span>
                 </td>
               </tr>
-              <tr v-if="isStatsLoading">
-                <td colspan="4" class="px-6 py-8 text-center text-gray-400">Loading recent tasks...</td>
-              </tr>
-              <tr v-else-if="recentTasks.length === 0">
+              <tr v-if="recentTasks.length === 0">
                 <td colspan="4" class="px-6 py-8 text-center text-gray-400">No active tasks.</td>
               </tr>
             </tbody>
           </table>
         </div>
       </div>
+      </template>
     </div>
   </div>
 </template>

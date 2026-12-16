@@ -103,6 +103,20 @@ test('Booking, capacity, queue, payment and release on an isolated MySQL schema'
             await unlink(file);
         }
     });
+    async function dashboards(pending, ready, pickup) {
+        const adminStats = (await api.get('/api/admin/dashboard-stats').set('Authorization',auth('Admin',2)).expect(200)).body;
+        const staffStats = (await api.get('/api/staff/dashboard-stats').set('Authorization',staff).expect(200)).body;
+        assert.deepEqual(adminStats.badgeCounts,{pending,ready:ready+pickup,residentApprovals:0});
+        assert.equal(adminStats.activeQueue,pending+ready+pickup);
+        assert.equal(adminStats.totalResidents,3);
+        assert.equal(adminStats.topReasons[0].name,'Test');
+        assert.equal(adminStats.frequentDocs[0].value,2);
+        assert.deepEqual([staffStats.pending,staffStats.ready,staffStats.pickup],[pending,ready,pickup]);
+        assert.equal(staffStats.recentTasks.length, pending+ready+pickup);
+        assert.equal(staffStats.canReview,true);
+        for (const row of staffStats.recentTasks) assert.deepEqual(Object.keys(row).sort(),['doc_name','first_name','last_name','request_id','status']);
+    }
+    await dashboards(1,0,0);
     const callTicket = () => api.put('/api/queue/call/'+ticket.queue_id).set('Authorization',staff);
     await callTicket().expect(200);
     await callTicket().expect(409);
@@ -111,7 +125,9 @@ test('Booking, capacity, queue, payment and release on an isolated MySQL schema'
     await submit(3, dates.body[1].date).expect(403);
     await put('generate-or/' + id,{orNumber:'TEST-1'}).expect(409);
     await put('update-status/' + id,{status:'Waiting for Printing'}).expect(200);
+    await dashboards(0,1,0);
     await put('update-status/' + id,{status:'Ready for Pickup'}).expect(200);
+    await dashboards(0,0,1);
     await put('update-status/' + id,{status:'Released',orNumber:'TEST-1'}).expect(400);
     await sql.query("UPDATE barangay_officialstable SET full_name='Test Cashier' WHERE official_id=1");
     await sql.query('UPDATE document_templatetable SET base_fee=60 WHERE doc_type_id=1');
@@ -133,6 +149,7 @@ test('Booking, capacity, queue, payment and release on an isolated MySQL schema'
     await sql.query('UPDATE document_templatetable SET base_fee=95 WHERE doc_type_id=1');
     await put('generate-or/' + id,{orNumber:'TEST-2'}).expect(409);
     await put('update-status/' + id,{status:'Released',orNumber:'TEST-1'}).expect(200);
+    await dashboards(0,0,0);
     const [[completed]] = await sql.query('SELECT service_status FROM queue_managementtable WHERE request_id=?',[id]);
     assert.equal(completed.service_status,'Completed');
     const reprint = (await readReceipt()).body;
