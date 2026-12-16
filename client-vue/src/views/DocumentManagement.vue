@@ -88,11 +88,11 @@ const handleToggleAttachment = async (id, currentStatus) => {
 </script>
 
 <template>
-  <div class="flex h-screen bg-brand-gray font-sans overflow-hidden">
+  <div class="portal-shell flex h-screen bg-brand-gray font-sans overflow-hidden">
     
     <AdminSidebar activeMenu="Document Management" :badgeCounts="badgeCounts" />
 
-    <div class="flex-1 p-8 overflow-y-auto">
+    <div role="main" class="portal-workspace flex-1 p-8 overflow-y-auto">
       <div class="flex justify-between items-start mb-8">
         <div>
           <h1 class="m-0 text-gray-900 text-3xl font-bold tracking-tight">Document Templates</h1>
@@ -106,24 +106,24 @@ const handleToggleAttachment = async (id, currentStatus) => {
         </button>
       </div>
 
-      <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+      <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-x-auto">
         <table class="w-full text-left border-collapse">
           <thead class="bg-gray-50">
             <tr>
-              <th class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">ID</th>
-              <th class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Document Name</th>
-              <th class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Base Fee</th>
-              <th class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Attachment Req.</th>
-              <th class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Status</th>
-              <th class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200 text-right">Action</th>
+              <th scope="col" class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">ID</th>
+              <th scope="col" class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Document Name</th>
+              <th scope="col" class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Base Fee</th>
+              <th scope="col" class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Attachment Req.</th>
+              <th scope="col" class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Status</th>
+              <th scope="col" class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200 text-right">Action</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="doc in documents" :key="doc.doc_type_id" class="border-b border-gray-50 hover:bg-gray-50">
-              <td class="py-4 px-6 font-bold text-gray-500 text-sm">{{ doc.doc_type_id }}</td>
-              <td class="py-4 px-6 font-bold text-gray-900 text-sm">{{ doc.doc_name }}</td>
-              <td class="py-4 px-6 font-bold text-green-600 text-sm">₱{{ doc.base_fee }}</td>
-              <td class="py-4 px-6">
+              <td data-label="ID" class="py-4 px-6 font-bold text-gray-500 text-sm">{{ doc.doc_type_id }}</td>
+              <td data-label="Document Name" class="py-4 px-6 font-bold text-gray-900 text-sm">{{ doc.doc_name }}</td>
+              <td data-label="Base Fee" class="py-4 px-6 font-bold text-green-600 text-sm">₱{{ doc.base_fee }}</td>
+              <td data-label="Attachment Req." class="py-4 px-6">
                 <button 
                   @click="handleToggleAttachment(doc.doc_type_id, doc.requires_attachment)" 
                   :class="['px-3 py-1.5 rounded-full text-xs font-bold border transition-colors', doc.requires_attachment === 1 ? 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100' : 'bg-gray-100 text-gray-600 border-gray-300 hover:bg-gray-200']"
@@ -131,12 +131,12 @@ const handleToggleAttachment = async (id, currentStatus) => {
                   {{ doc.requires_attachment === 1 ? 'Required' : 'Not Required' }}
                 </button>
               </td>
-              <td class="py-4 px-6">
+              <td data-label="Status" class="py-4 px-6">
                 <span :class="['px-3 py-1.5 rounded-full text-xs font-bold border', doc.available === 1 ? 'bg-green-50 text-green-700 border-green-200' : 'bg-red-50 text-red-700 border-red-200']">
                   {{ doc.available === 1 ? 'Active / Visible' : 'Hidden' }}
                 </span>
               </td>
-              <td class="py-4 px-6 text-right">
+              <td data-label="Action" class="py-4 px-6 text-right">
                 <button 
                   @click="handleToggle(doc.doc_type_id, doc.available)" 
                   :class="['px-4 py-2 rounded-lg text-xs font-bold text-white transition-colors shadow-sm', doc.available === 1 ? 'bg-amber-500 hover:bg-amber-600' : 'bg-emerald-500 hover:bg-emerald-600']"
@@ -161,12 +161,12 @@ const handleToggleAttachment = async (id, currentStatus) => {
           <h2 class="m-0 mb-6 text-gray-900 text-2xl font-bold">Add New Document</h2>
           <form @submit.prevent="handleAddDocument" class="flex flex-col gap-5">
             <div>
-              <label class="block mb-2 text-sm text-gray-600 font-bold uppercase tracking-wide">Document Name</label>
-              <input type="text" v-model="newDoc.doc_name" required class="w-full p-3 rounded-lg border border-gray-300 outline-none focus:ring-2 focus:ring-brand-blue" />
+              <label for="DocumentManagement-1" class="block mb-2 text-sm text-gray-600 font-bold uppercase tracking-wide">Document Name</label>
+              <input id="DocumentManagement-1" type="text" v-model="newDoc.doc_name" required class="w-full p-3 rounded-lg border border-gray-300 outline-none focus:ring-2 focus:ring-brand-blue" />
             </div>
             <div>
-              <label class="block mb-2 text-sm text-gray-600 font-bold uppercase tracking-wide">Base Fee (₱)</label>
-              <input type="number" v-model="newDoc.base_fee" required min="0" class="w-full p-3 rounded-lg border border-gray-300 outline-none focus:ring-2 focus:ring-brand-blue" />
+              <label for="DocumentManagement-2" class="block mb-2 text-sm text-gray-600 font-bold uppercase tracking-wide">Base Fee (₱)</label>
+              <input id="DocumentManagement-2" type="number" v-model="newDoc.base_fee" required min="0" class="w-full p-3 rounded-lg border border-gray-300 outline-none focus:ring-2 focus:ring-brand-blue" />
             </div>
             <div class="flex items-center gap-3">
               <input type="checkbox" id="requires_attachment" :checked="newDoc.requires_attachment === 1" @change="e => newDoc.requires_attachment = e.target.checked ? 1 : 0" class="w-5 h-5 rounded border-gray-300 text-brand-blue focus:ring-brand-blue cursor-pointer" />

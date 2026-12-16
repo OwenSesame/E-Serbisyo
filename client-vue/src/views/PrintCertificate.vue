@@ -82,7 +82,7 @@ const handleBack = () => {
         </button>
       </div>
 
-      <article class="certificate-sheet">
+      <article class="certificate-sheet" :class="{ compact: (docData.purpose?.length || 0) + (docData.addres_street?.length || 0) + (docData.doc_name?.length || 0) > 155 }">
         <header class="certificate-letterhead">
           <p>Republic of the Philippines</p>
           <p>{{ city }}</p>
@@ -204,7 +204,16 @@ const handleBack = () => {
   font-size: 9pt;
   break-inside: avoid;
 }
+@media screen and (max-width: 640px) {
+  .print-page { padding: .75rem; }
+  .print-page .no-print { flex-wrap: wrap; gap: .75rem; }
+  .certificate-sheet { min-height: auto; padding: 2rem 1rem; }
+  .certificate-title { font-size: 1.35rem; margin: 2rem 0; }
+}
 @media print {
+  .certificate-sheet.compact { font-size: 11pt; line-height: 1.5; }
+  .compact .certificate-title { margin: 8mm 0; font-size: 18pt; }
+  .compact .certificate-body p { margin-bottom: 4mm; }
   @page certificate { size: A4; margin: 0; }
   .print-page { page: certificate; min-height: 0; background: white; padding: 0; margin: 0; }
   .print-page .no-print { display: none !important; }

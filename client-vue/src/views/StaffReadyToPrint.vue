@@ -214,12 +214,12 @@ const enforceUppercaseOR = (e, targetRef) => {
 </script>
 
 <template>
-  <div class="flex h-screen bg-brand-gray font-sans overflow-hidden">
+  <div class="portal-shell flex h-screen bg-brand-gray font-sans overflow-hidden">
     
     <AdminSidebar v-if="userRole === 'Admin'" activeMenu="Printing & Releases" :badgeCounts="badgeCounts" />
     <StaffSidebar v-else activeMenu="Ready to Print" :counts="counts" :canReview="canReview" />
 
-    <div class="flex-1 min-w-0 p-4 sm:p-8 overflow-y-auto">
+    <div role="main" class="portal-workspace flex-1 min-w-0 p-4 sm:p-8 overflow-y-auto">
       
       <div class="mb-8 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
@@ -231,6 +231,7 @@ const enforceUppercaseOR = (e, targetRef) => {
           <input 
             type="text" 
             v-model="searchQuery" 
+            aria-label="Search name, Q# or OR#"
             placeholder="🔍 Search name, Q# or OR#" 
             class="w-full p-2.5 rounded-lg border border-gray-300 text-sm outline-none focus:ring-2 focus:ring-brand-blue shadow-sm"
           />
@@ -259,29 +260,29 @@ const enforceUppercaseOR = (e, targetRef) => {
         <table class="w-full text-left border-collapse">
           <thead class="bg-gray-50">
             <tr>
-              <th class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Pickup date</th>
-              <th class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Q #</th>
-              <th class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Resident / Applicant</th>
-              <th class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Document & Fee</th>
-              <th class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Payment Status</th>
-              <th class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Action</th>
+              <th scope="col" class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Pickup date</th>
+              <th scope="col" class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Q #</th>
+              <th scope="col" class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Resident / Applicant</th>
+              <th scope="col" class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Document & Fee</th>
+              <th scope="col" class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Payment Status</th>
+              <th scope="col" class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Action</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="req in filteredRequests" :key="req.request_id" class="border-b border-gray-50 hover:bg-gray-50 transition-colors">
-              <td class="py-4 px-6 whitespace-nowrap">{{ req.pick_up_date ? pickupDateFormat.format(new Date(req.pick_up_date)) : 'Unscheduled' }}</td>
-              <td class="py-4 px-6 font-bold text-gray-900">{{ req.daily_sequence_no }}</td>
-              <td class="py-4 px-6">
+              <td data-label="Pickup date" class="py-4 px-6 whitespace-nowrap">{{ req.pick_up_date ? pickupDateFormat.format(new Date(req.pick_up_date)) : 'Unscheduled' }}</td>
+              <td data-label="Q #" class="py-4 px-6 font-bold text-gray-900">{{ req.daily_sequence_no }}</td>
+              <td data-label="Resident / Applicant" class="py-4 px-6">
                 <div class="font-bold text-gray-700 text-sm">{{ req.first_name }} {{ req.last_name }}</div>
                 <div v-if="req.requested_for_others && req.requested_for_name" class="mt-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200">
                   👥 For: {{ req.requested_for_name }}
                 </div>
               </td>
-              <td class="py-4 px-6">
+              <td data-label="Document & Fee" class="py-4 px-6">
                 <b class="text-brand-blue text-sm">{{ req.doc_name }}</b><br/>
                 <span class="text-xs text-green-600 font-bold">Fee: ₱{{ req.base_fee || 0 }}</span>
               </td>
-              <td class="py-4 px-6">
+              <td data-label="Payment Status" class="py-4 px-6">
                 <span v-if="['Waiting for Printing', 'Ready to Print'].includes(req.status)" class="px-3 py-1.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">
                   🖨️ Needs Printing
                 </span>
@@ -292,7 +293,7 @@ const enforceUppercaseOR = (e, targetRef) => {
                   ⏳ Unpaid / Awaiting
                 </span>
               </td>
-              <td class="py-4 px-6">
+              <td data-label="Action" class="py-4 px-6">
                 <div class="flex flex-col gap-2">
                   <button 
                     v-if="['Waiting for Printing', 'Ready to Print'].includes(req.status)"
@@ -419,8 +420,8 @@ const enforceUppercaseOR = (e, targetRef) => {
             </span>
           </div>
 
-          <label class="block text-[10px] font-bold text-gray-500 uppercase tracking-wide mb-1">Enter OR Number</label>
-          <input 
+          <label for="StaffReadyToPrint-1" class="block text-[10px] font-bold text-gray-500 uppercase tracking-wide mb-1">Enter OR Number</label>
+          <input id="StaffReadyToPrint-1"
             type="text" 
             placeholder="e.g. OR-123456" 
             v-model="validateOrInput"

@@ -93,12 +93,12 @@ const donutChartOptions = {
 </script>
 
 <template>
-  <div class="flex h-screen bg-brand-gray font-sans overflow-hidden">
+  <div class="portal-shell flex h-screen bg-brand-gray font-sans overflow-hidden">
     
     <AdminSidebar activeMenu="Dashboard Overview" :badgeCounts="badgeCounts" />
 
     <!-- Main Content -->
-    <div class="dashboard-content flex-1 min-w-0 p-4 lg:p-6 2xl:p-8 overflow-y-auto">
+    <div role="main" class="portal-workspace dashboard-content flex-1 min-w-0 p-4 lg:p-6 2xl:p-8 overflow-y-auto">
       
       <!-- Top Header -->
       <div class="flex flex-wrap gap-3 justify-between items-center mb-5">

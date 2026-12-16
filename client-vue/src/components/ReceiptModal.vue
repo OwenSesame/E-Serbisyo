@@ -21,8 +21,11 @@ const props = defineProps({
 const emit = defineEmits(['close', 'finalize'])
 
 const receiptData = ref(null)
+const retry = ref(0)
+const overlay = ref(null)
+watch(overlay, el => el?.showModal())
 const loading = ref(false)
-watch(() => [props.isOpen, props.requestId], async ([open, id], _, onCleanup) => {
+watch(() => [props.isOpen, props.requestId, retry.value], async ([open, id], _, onCleanup) => {
   receiptData.value = null
   if (!open || !id) return
   const controller = new AbortController()
@@ -45,7 +48,7 @@ const printSlip = () => {
 
 <template>
   <Teleport to="body">
-  <div v-if="isOpen" class="receipt-overlay fixed inset-0 bg-black/50 flex justify-center items-center z-[1050]">
+  <dialog ref="overlay" aria-label="Receipt" @cancel.prevent="emit('close')" v-if="isOpen" class="receipt-overlay fixed inset-0 bg-black/50 flex justify-center items-center z-[1050]">
     <div class="bg-white p-8 rounded-xl w-[450px] max-w-[90vw] shadow-2xl printable-receipt-slip">
       <div v-if="loading" class="text-center p-10 text-gray-500 font-semibold">
         Loading Receipt...
@@ -103,21 +106,29 @@ const printSlip = () => {
         </div>
       </div>
 
-      <div v-else class="text-center p-10 text-red-500">
+      <div v-else role="alert" class="text-center p-4 text-red-500">
         Error: Could not load receipt details.
         <div class="no-print mt-5">
+          <button @click="retry++" class="px-4 py-2 text-brand-blue font-bold">Try again</button>
           <button @click="emit('close')" class="px-4 py-2 bg-gray-100 text-gray-600 rounded-lg hover:bg-gray-200 transition">Close</button>
         </div>
       </div>
     </div>
-  </div>
+  </dialog>
   </Teleport>
 </template>
 
 <style>
+.printable-receipt-slip { overflow-wrap: anywhere; }
+.receipt-overlay::backdrop { background: transparent; }
+@media screen {
+  .receipt-overlay { width: 100%; height: 100%; max-height: none; max-width: none; padding: 0; border: none; }
+  .printable-receipt-slip { max-height: 92dvh; overflow-y: auto; padding: clamp(1rem, 5vw, 2rem); }
+  .printable-receipt-slip .no-print { flex-wrap: wrap; }
+}
 @media print {
   body:has(> .receipt-overlay) > :not(.receipt-overlay) { display: none !important; }
-  .receipt-overlay { position: static; display: block; background: white; }
+  .receipt-overlay { position: static; max-height: none; overflow: visible; display: block; background: white; }
   .printable-receipt-slip {
     width: 380px !important;
     max-width: 100% !important;

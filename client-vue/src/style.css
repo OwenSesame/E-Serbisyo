@@ -30,3 +30,36 @@
 .sidebar-nav-item:not(.active):hover {
   @apply bg-[#3650b0];
 }
+
+
+:focus-visible { outline: 3px solid #1759be; outline-offset: 2px; }
+:is(.portal-drawer,.portal-bar,.resident-nav) :focus-visible { outline: 2px solid white; outline-offset: -4px; }
+.sidebar-nav-item { min-height: 44px; }
+.sidebar-nav-item svg { flex-shrink: 0; }
+.portal-shell { height: 100dvh; }
+.portal-workspace { min-width: 0; min-height: 0; overflow-wrap: anywhere; }
+.portal-workspace > .flex.justify-between { flex-wrap: wrap; gap: 1rem; }
+.portal-workspace :is(input,select,textarea,form > div) { min-width: 0; max-width: 100%; }
+.portal-shell .fixed.inset-0 > .bg-white { max-height: 90dvh; overflow-y: auto; width: min(100%, calc(100vw - 2rem)); }
+@media (max-width: 1023px) {
+  .portal-shell { flex-direction: column; }
+  .portal-bar { flex: none; }
+}
+@media (max-width: 639px) {
+  .portal-workspace { padding: 1rem; }
+  .portal-workspace h1 { font-size: 1.375rem; }
+  .portal-workspace .dashboard-card, .portal-shell .fixed.inset-0 > .bg-white { padding: 1rem; }
+  .portal-workspace .w-max button { padding-inline: .6rem; }
+}
+@media (max-width: 1199px) {
+  .portal-workspace table, .portal-workspace tbody { display: block; width: 100%; min-width: 0; }
+  .portal-workspace thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .portal-workspace tbody tr { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,17rem),1fr)); padding: 1rem; gap: .85rem; border-bottom: 2px solid #dbe3ed; }
+  .portal-workspace td[data-label] { display: block; padding: 0; text-align: left; white-space: normal; min-width: 0; width: auto; border: none; }
+  .portal-workspace td[data-label]::before { content: attr(data-label); display: block; font: 600 .72rem/1.5 var(--font-sans); color: #52637b; text-transform: uppercase; letter-spacing: .04em; margin-bottom: .2rem; }
+  .portal-workspace td > .flex { flex-wrap: wrap; justify-content: flex-start; }
+  .portal-workspace td button { min-height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .portal-shell *, .resident-nav * { transition: none !important; animation: none !important; }
+}

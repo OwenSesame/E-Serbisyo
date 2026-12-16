@@ -106,11 +106,11 @@ const handleDeleteException = async (id) => {
 </script>
 
 <template>
-  <div class="flex h-screen bg-brand-gray font-sans overflow-hidden">
+  <div class="portal-shell flex h-screen bg-brand-gray font-sans overflow-hidden">
     
     <AdminSidebar activeMenu="System Settings" :badgeCounts="badgeCounts" />
 
-    <div class="flex-1 p-8 overflow-y-auto">
+    <div role="main" class="portal-workspace flex-1 p-8 overflow-y-auto">
       <div class="mb-8">
         <h1 class="m-0 text-gray-900 text-3xl font-bold">System Settings</h1>
         <p class="text-gray-500 mt-1">Configure global rules and daily processing limits for the Barangay Fortune system.</p>
@@ -137,10 +137,10 @@ const handleDeleteException = async (id) => {
             <span>🚫</span> Sunday operations are automatically closed and hidden from residents.
           </div>
 
-          <form @submit.prevent="handleUpdateDefault" class="flex items-end gap-4">
+          <form @submit.prevent="handleUpdateDefault" class="flex flex-wrap items-end gap-4">
             <div class="flex-1">
-              <label class="block text-xs font-bold text-gray-500 mb-2 uppercase tracking-wide">Documents per Day (Default)</label>
-              <input 
+              <label for="SystemSettings-1" class="block text-xs font-bold text-gray-500 mb-2 uppercase tracking-wide">Documents per Day (Default)</label>
+              <input id="SystemSettings-1"
                 type="number" 
                 min="1"
                 v-model="defaultLimit" 
@@ -170,10 +170,10 @@ const handleDeleteException = async (id) => {
 
           <div class="bg-gray-50 border border-gray-200 rounded-lg p-5 mb-6">
             <h4 class="m-0 mb-4 text-gray-700 text-sm font-bold uppercase">Add New Exception</h4>
-            <form @submit.prevent="handleAddException" class="grid grid-cols-[1fr_1fr_2fr_auto] gap-3 items-end">
+            <form @submit.prevent="handleAddException" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_2fr_auto] gap-3 items-end">
               <div>
-                <label class="block text-[11px] font-bold text-gray-500 mb-1">DATE</label>
-                <input 
+                <label for="SystemSettings-2" class="block text-[11px] font-bold text-gray-500 mb-1">DATE</label>
+                <input id="SystemSettings-2"
                   type="date" 
                   v-model="newException.date"
                   required
@@ -181,8 +181,8 @@ const handleDeleteException = async (id) => {
                 />
               </div>
               <div>
-                <label class="block text-[11px] font-bold text-gray-500 mb-1">LIMIT (0 = CLOSED)</label>
-                <input 
+                <label for="SystemSettings-3" class="block text-[11px] font-bold text-gray-500 mb-1">LIMIT (0 = CLOSED)</label>
+                <input id="SystemSettings-3"
                   type="number" 
                   min="0"
                   v-model="newException.limit"
@@ -191,8 +191,8 @@ const handleDeleteException = async (id) => {
                 />
               </div>
               <div>
-                <label class="block text-[11px] font-bold text-gray-500 mb-1">REASON</label>
-                <input 
+                <label for="SystemSettings-4" class="block text-[11px] font-bold text-gray-500 mb-1">REASON</label>
+                <input id="SystemSettings-4"
                   type="text" 
                   v-model="newException.reason"
                   required
@@ -210,10 +210,10 @@ const handleDeleteException = async (id) => {
             <table class="w-full text-left border-collapse">
               <thead>
                 <tr class="bg-gray-50 border-b-2 border-gray-200">
-                  <th class="py-3 px-4 text-gray-500 text-xs font-bold uppercase">Date</th>
-                  <th class="py-3 px-4 text-gray-500 text-xs font-bold uppercase">Limit</th>
-                  <th class="py-3 px-4 text-gray-500 text-xs font-bold uppercase">Reason</th>
-                  <th class="py-3 px-4 text-gray-500 text-xs font-bold uppercase">Action</th>
+                  <th scope="col" class="py-3 px-4 text-gray-500 text-xs font-bold uppercase">Date</th>
+                  <th scope="col" class="py-3 px-4 text-gray-500 text-xs font-bold uppercase">Limit</th>
+                  <th scope="col" class="py-3 px-4 text-gray-500 text-xs font-bold uppercase">Reason</th>
+                  <th scope="col" class="py-3 px-4 text-gray-500 text-xs font-bold uppercase">Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -221,15 +221,15 @@ const handleDeleteException = async (id) => {
                   <td colspan="4" class="p-8 text-center text-gray-400 text-sm">No date exceptions configured.</td>
                 </tr>
                 <tr v-for="item in dateLimits" :key="item.id" class="border-b border-gray-50 hover:bg-gray-50">
-                  <td class="py-3.5 px-4 font-bold text-gray-800 text-sm">
+                  <td data-label="Date" class="py-3.5 px-4 font-bold text-gray-800 text-sm">
                     {{ new Date(item.specific_date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) }}
                   </td>
-                  <td class="py-3.5 px-4 text-sm">
+                  <td data-label="Limit" class="py-3.5 px-4 text-sm">
                     <span v-if="item.document_limit === 0" class="bg-red-50 text-red-700 px-2.5 py-1 rounded-md font-bold text-xs border border-red-100">CLOSED (0)</span>
                     <span v-else class="font-bold text-gray-800">{{ item.document_limit }}</span>
                   </td>
-                  <td class="py-3.5 px-4 text-gray-600 text-sm">{{ item.reason }}</td>
-                  <td class="py-3.5 px-4">
+                  <td data-label="Reason" class="py-3.5 px-4 text-gray-600 text-sm">{{ item.reason }}</td>
+                  <td data-label="Action" class="py-3.5 px-4">
                     <button 
                       @click="handleDeleteException(item.id)"
                       class="px-3 py-1.5 bg-red-50 text-red-600 border border-red-200 rounded-md font-bold text-xs hover:bg-red-100 transition-colors"

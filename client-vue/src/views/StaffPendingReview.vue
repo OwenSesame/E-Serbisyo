@@ -113,12 +113,12 @@ const isPdf = file => file?.pdf
 </script>
 
 <template>
-  <div class="flex h-screen bg-brand-gray font-sans overflow-hidden">
+  <div class="portal-shell flex h-screen bg-brand-gray font-sans overflow-hidden">
     
     <AdminSidebar v-if="userRole === 'Admin'" activeMenu="Pending Review" :badgeCounts="badgeCounts" />
     <StaffSidebar v-else activeMenu="Pending Review" :counts="counts" :canReview="canReview" />
 
-    <div class="flex-1 min-w-0 p-4 sm:p-8 overflow-y-auto">
+    <div role="main" class="portal-workspace flex-1 min-w-0 p-4 sm:p-8 overflow-y-auto">
       <div class="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <h1 class="m-0 text-gray-900 text-3xl font-bold tracking-tight">Document Validation Queue</h1>
@@ -129,6 +129,7 @@ const isPdf = file => file?.pdf
           <input 
             type="text" 
             v-model="searchQuery" 
+            aria-label="Search name or Q#"
             placeholder="🔍 Search name or Q#" 
             class="w-full p-2.5 rounded-lg border border-gray-300 text-sm outline-none focus:ring-2 focus:ring-brand-blue shadow-sm"
           />
@@ -142,27 +143,27 @@ const isPdf = file => file?.pdf
         <table class="w-full text-left border-collapse">
           <thead class="bg-gray-50">
             <tr>
-              <th class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Q #</th>
-              <th class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Resident / Applicant</th>
-              <th class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Document & Purpose</th>
-              <th class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Review Files</th>
-              <th class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Action</th>
+              <th scope="col" class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Q #</th>
+              <th scope="col" class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Resident / Applicant</th>
+              <th scope="col" class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Document & Purpose</th>
+              <th scope="col" class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Review Files</th>
+              <th scope="col" class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Action</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="req in filteredRequests" :key="req.request_id" class="border-b border-gray-50 hover:bg-gray-50">
-              <td class="py-4 px-6 font-bold text-brand-blue text-lg">#{{ req.daily_sequence_no }}</td>
-              <td class="py-4 px-6">
+              <td data-label="Q #" class="py-4 px-6 font-bold text-brand-blue text-lg">#{{ req.daily_sequence_no }}</td>
+              <td data-label="Resident / Applicant" class="py-4 px-6">
                 <div class="font-bold text-gray-900 text-sm">{{ req.first_name }} {{ req.last_name }}</div>
                 <div v-if="req.requested_for_others && req.requested_for_name" class="mt-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200">
                   👥 For: {{ req.requested_for_name }}
                 </div>
               </td>
-              <td class="py-4 px-6">
+              <td data-label="Document & Purpose" class="py-4 px-6">
                 <b class="text-gray-900 text-sm">{{ req.doc_name }}</b><br/>
                 <span class="text-[11px] text-gray-500 font-semibold">{{ req.purpose }}</span>
               </td>
-              <td class="py-4 px-6">
+              <td data-label="Review Files" class="py-4 px-6">
                 <button 
                   @click="selectedFiles = { 
                     requestId: req.request_id,
@@ -178,7 +179,7 @@ const isPdf = file => file?.pdf
                   👁️ Files ({{ [req.id_proof_image, req.requirement_file, req.authorization_proof].filter(Boolean).length }})
                 </button>
               </td>
-              <td class="py-4 px-6">
+              <td data-label="Action" class="py-4 px-6">
                 <div class="flex gap-2">
                   <button 
                     @click="handleUpdateStatus(req.request_id, 'Waiting for Printing')" 

@@ -40,12 +40,12 @@ onUnmounted(() => clearInterval(clockInterval))
 </script>
 
 <template>
-  <div class="flex h-screen bg-brand-gray font-sans overflow-hidden">
+  <div class="portal-shell flex h-screen bg-brand-gray font-sans overflow-hidden">
     
     <StaffSidebar activeMenu="Home Dashboard" :counts="counts" :canReview="canReview" />
 
     <!-- Main Content -->
-    <div class="flex-1 p-8 overflow-y-auto">
+    <div role="main" class="portal-workspace flex-1 p-8 overflow-y-auto">
       
       <!-- Top Header -->
       <div class="flex justify-between items-center mb-8">
@@ -68,7 +68,7 @@ onUnmounted(() => clearInterval(clockInterval))
       <!-- Quick Metrics -->
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
         <!-- Tasks to Review: shows access card if no privilege -->
-        <div v-if="canReview" class="dashboard-card border-l-4 border-l-amber-500 flex items-center gap-4 cursor-pointer hover:bg-gray-50" @click="router.push('/staff-pending')">
+        <RouterLink v-if="canReview" class="dashboard-card border-l-4 border-l-amber-500 flex items-center gap-4 cursor-pointer hover:bg-gray-50" to="/staff-pending">
             <div class="w-12 h-12 rounded-full bg-amber-50 flex items-center justify-center text-amber-500">
               <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
             </div>
@@ -76,7 +76,7 @@ onUnmounted(() => clearInterval(clockInterval))
               <h4 class="text-sm font-semibold text-gray-500 m-0 uppercase tracking-wide">Tasks to Review</h4>
               <p class="text-3xl font-bold text-gray-800 m-0 mt-1">{{ stats.totalPending }}</p>
             </div>
-        </div>
+        </RouterLink>
         <div v-else class="dashboard-card border-l-4 border-l-gray-300 flex items-center gap-4 opacity-60 cursor-not-allowed select-none">
             <div class="w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center text-gray-400">
               <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
@@ -87,7 +87,7 @@ onUnmounted(() => clearInterval(clockInterval))
             </div>
         </div>
 
-        <div class="dashboard-card border-l-4 border-l-emerald-500 flex items-center gap-4 cursor-pointer hover:bg-gray-50" @click="router.push('/staff-ready-to-print')">
+        <RouterLink class="dashboard-card border-l-4 border-l-emerald-500 flex items-center gap-4 cursor-pointer hover:bg-gray-50" to="/staff-ready-to-print">
             <div class="w-12 h-12 rounded-full bg-emerald-50 flex items-center justify-center text-emerald-500">
               <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
             </div>
@@ -95,7 +95,7 @@ onUnmounted(() => clearInterval(clockInterval))
               <h4 class="text-sm font-semibold text-gray-500 m-0 uppercase tracking-wide">Printing & Releases</h4>
               <p class="text-3xl font-bold text-gray-800 m-0 mt-1">{{ stats.totalReady + stats.totalPickup }}</p>
             </div>
-        </div>
+        </RouterLink>
       </div>
 
       <!-- Recent Tasks -->
@@ -108,17 +108,17 @@ onUnmounted(() => clearInterval(clockInterval))
           <table class="w-full text-left text-sm text-gray-600">
             <thead class="text-xs text-gray-500 uppercase bg-gray-50">
               <tr>
-                <th class="px-6 py-3 rounded-tl-lg">Resident Name</th>
-                <th class="px-6 py-3">Document Type</th>
-                <th class="px-6 py-3">Status</th>
-                <th class="px-6 py-3 rounded-tr-lg">Action</th>
+                <th scope="col" class="px-6 py-3 rounded-tl-lg">Resident Name</th>
+                <th scope="col" class="px-6 py-3">Document Type</th>
+                <th scope="col" class="px-6 py-3">Status</th>
+                <th scope="col" class="px-6 py-3 rounded-tr-lg">Action</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="req in recentTasks" :key="req.request_id" class="bg-white border-b hover:bg-gray-50">
-                <td class="px-6 py-4 font-medium text-gray-900">{{ req.first_name }} {{ req.last_name }}</td>
-                <td class="px-6 py-4 font-medium text-gray-700">{{ req.doc_name }}</td>
-                <td class="px-6 py-4">
+                <td data-label="Resident Name" class="px-6 py-4 font-medium text-gray-900">{{ req.first_name }} {{ req.last_name }}</td>
+                <td data-label="Document Type" class="px-6 py-4 font-medium text-gray-700">{{ req.doc_name }}</td>
+                <td data-label="Status" class="px-6 py-4">
                   <span :class="[
                     'px-2.5 py-0.5 rounded-full text-xs font-semibold',
                     req.status === 'Pending' ? 'bg-amber-100 text-amber-800' :
@@ -129,7 +129,7 @@ onUnmounted(() => clearInterval(clockInterval))
                     {{ req.status }}
                   </span>
                 </td>
-                <td class="px-6 py-4">
+                <td data-label="Action" class="px-6 py-4">
                   <button 
                     v-if="req.status === 'Pending' && canReview"
                     @click="router.push('/staff-pending')"

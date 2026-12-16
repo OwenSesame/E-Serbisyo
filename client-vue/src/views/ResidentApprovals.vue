@@ -84,39 +84,39 @@ const handleReject = async (residentId) => {
 </script>
 
 <template>
-  <div class="flex h-screen bg-brand-gray font-sans overflow-hidden">
+  <div class="portal-shell flex h-screen bg-brand-gray font-sans overflow-hidden">
     
     <AdminSidebar activeMenu="Resident Approvals" :badgeCounts="badgeCounts" />
 
-    <div class="flex-1 p-8 overflow-y-auto">
+    <div role="main" class="portal-workspace flex-1 p-8 overflow-y-auto">
       <div class="mb-8">
         <h1 class="m-0 text-gray-900 text-3xl font-bold">Resident Registration Approvals</h1>
         <p class="text-gray-500 mt-1">Review and verify resident accounts before they can access E-Services.</p>
       </div>
       
-      <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+      <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-x-auto">
         <table class="w-full text-left border-collapse">
           <thead>
             <tr class="bg-gray-50 border-b-2 border-gray-200 text-gray-500 text-xs uppercase font-bold tracking-wide">
-              <th class="py-4 px-6">Name</th>
-              <th class="py-4 px-6">Contact Details</th>
-              <th class="py-4 px-6">Address</th>
-              <th class="py-4 px-6">ID Proof</th>
-              <th class="py-4 px-6 w-[220px]">Action</th>
+              <th scope="col" class="py-4 px-6">Name</th>
+              <th scope="col" class="py-4 px-6">Contact Details</th>
+              <th scope="col" class="py-4 px-6">Address</th>
+              <th scope="col" class="py-4 px-6">ID Proof</th>
+              <th scope="col" class="py-4 px-6 w-[220px]">Action</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="resident in pendingResidents" :key="resident.resident_id" class="border-b border-gray-50 hover:bg-gray-50">
-              <td class="py-4 px-6">
+              <td data-label="Name" class="py-4 px-6">
                 <b class="text-gray-800 text-sm block">{{ resident.first_name }} {{ resident.last_name }}</b>
                 <span class="text-[11px] text-gray-500 font-semibold block mt-1">DOB: {{ new Date(resident.date_of_birth).toLocaleDateString() }}</span>
               </td>
-              <td class="py-4 px-6">
+              <td data-label="Contact Details" class="py-4 px-6">
                 <span class="block text-sm text-gray-800 mb-1">{{ resident.email_address }}</span>
                 <span class="text-xs text-gray-500 font-medium bg-gray-100 px-2 py-1 rounded">{{ resident.contact_number }}</span>
               </td>
-              <td class="py-4 px-6 text-sm text-gray-700 leading-relaxed">{{ resident.addres_street }}</td>
-              <td class="py-4 px-6">
+              <td data-label="Address" class="py-4 px-6 text-sm text-gray-700 leading-relaxed">{{ resident.addres_street }}</td>
+              <td data-label="ID Proof" class="py-4 px-6">
                 <button 
                   v-if="resident.id_proof_image" 
                   @click="selectedIdImage = resident.id_proof_image"
@@ -126,7 +126,7 @@ const handleReject = async (residentId) => {
                 </button>
                 <span v-else class="text-xs text-gray-400 font-medium italic">No ID Uploaded</span>
               </td>
-              <td class="py-4 px-6">
+              <td data-label="Action" class="py-4 px-6">
                 <div class="flex gap-2">
                   <button 
                     @click="handleApprove(resident.resident_id)"

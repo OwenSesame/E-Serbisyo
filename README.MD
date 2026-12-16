@@ -91,4 +91,6 @@ See [Phase 2 documentation and regression evidence](database/PHASE2.md) for the 
 
 See [Phase 3B account security and UAT notes](database/PHASE3B.md) for the session model and current password requirements.
 
+See [Phase 3D interface and print checks](database/PHASE3D.md) for mobile navigation, record layouts and documentation updates.
+
 See [Phase 3C document review and UAT notes](database/PHASE3C.md) for document access, PDF requirements and audit events. Use Node.js 22 or later.

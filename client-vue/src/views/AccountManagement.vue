@@ -172,11 +172,11 @@ const closeEditModal = () => {
 </script>
 
 <template>
-  <div class="flex h-screen bg-brand-gray font-sans overflow-hidden">
+  <div class="portal-shell flex h-screen bg-brand-gray font-sans overflow-hidden">
     
     <AdminSidebar activeMenu="Account Management" :badgeCounts="badgeCounts" />
 
-    <div class="flex-1 p-8 overflow-y-auto">
+    <div role="main" class="portal-workspace flex-1 p-8 overflow-y-auto">
       <div class="flex justify-between items-start mb-8">
         <div>
           <h1 class="m-0 text-gray-900 text-3xl font-bold tracking-tight">Account Management</h1>
@@ -191,7 +191,7 @@ const closeEditModal = () => {
         </button>
       </div>
 
-      <div class="flex gap-2 mb-6 bg-gray-200 p-1.5 rounded-full w-max">
+      <div class="flex gap-2 mb-6 bg-gray-200 p-1.5 rounded-full w-max max-w-full flex-wrap">
         <button 
           @click="activeTab = 'Staff'" 
           :class="['px-6 py-2.5 rounded-full font-bold text-sm transition-all outline-none', activeTab === 'Staff' ? 'bg-brand-blue text-white shadow-sm' : 'bg-transparent text-gray-500 hover:bg-gray-300 hover:text-gray-700']"
@@ -206,29 +206,29 @@ const closeEditModal = () => {
         </button>
       </div>
 
-      <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+      <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-x-auto">
         <table class="w-full text-left border-collapse">
           <thead class="bg-gray-50">
             <tr>
-              <th class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Profile Name</th>
-              <th class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">System Role</th>
-              <th v-if="activeTab === 'Staff'" class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Pending Review Access</th>
-              <th class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200 text-right">Management Actions</th>
+              <th scope="col" class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Profile Name</th>
+              <th scope="col" class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">System Role</th>
+              <th scope="col" v-if="activeTab === 'Staff'" class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200">Pending Review Access</th>
+              <th scope="col" class="py-4 px-6 text-gray-500 text-xs uppercase tracking-wide font-bold border-b-2 border-gray-200 text-right">Management Actions</th>
             </tr>
           </thead>
           <tbody>
             <template v-if="activeTab === 'Staff'">
               <tr v-for="staff in staffList" :key="staff.id" class="border-b border-gray-50 hover:bg-gray-50">
-                <td class="py-4 px-6 align-middle">
+                <td data-label="Profile Name" class="py-4 px-6 align-middle">
                   <div class="font-bold text-gray-900 text-sm">{{ staff.name }}</div>
                   <div class="text-gray-500 text-xs mt-1">@{{ staff.username }}</div>
                 </td>
-                <td class="py-4 px-6 align-middle">
+                <td data-label="System Role" class="py-4 px-6 align-middle">
                   <span class="px-3 py-1.5 rounded-full text-xs font-bold border bg-gray-100 text-gray-600 border-gray-300">
                     Front Desk Staff
                   </span>
                 </td>
-                <td class="py-4 px-6 align-middle">
+                <td data-label="Pending Review Access" class="py-4 px-6 align-middle">
                   <button 
                     @click="handleToggleAccess(staff.id, staff.can_review)" 
                     :class="['px-4 py-2 rounded-full border-none cursor-pointer text-xs font-bold transition-colors', staff.can_review === 1 ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-gray-100 text-gray-500 hover:bg-gray-200']"
@@ -236,7 +236,7 @@ const closeEditModal = () => {
                     {{ staff.can_review === 1 ? '🟢 Access Granted' : '🔒 Access Revoked' }}
                   </button>
                 </td>
-                <td class="py-4 px-6 align-middle text-right">
+                <td data-label="Management Actions" class="py-4 px-6 align-middle text-right">
                   <div class="flex gap-2 justify-end">
                     <button 
                       @click="handleToggleStaffStatus(staff.id, staff.account_status)" 
@@ -256,14 +256,14 @@ const closeEditModal = () => {
 
             <template v-else>
               <tr v-for="res in residentList" :key="res.id" class="border-b border-gray-50 hover:bg-gray-50">
-                <td class="py-4 px-6 align-middle">
+                <td data-label="Profile Name" class="py-4 px-6 align-middle">
                   <div class="font-bold text-gray-900 text-sm">{{ res.first_name }} {{ res.last_name }}</div>
                   <div class="text-gray-500 text-xs mt-1">{{ res.email_address }} | {{ res.contact_number }}</div>
                 </td>
-                <td class="py-4 px-6 align-middle">
+                <td data-label="System Role" class="py-4 px-6 align-middle">
                   <span class="px-3 py-1.5 bg-blue-50 text-blue-700 rounded-full text-xs font-bold border border-blue-200">Resident</span>
                 </td>
-                <td class="py-4 px-6 align-middle text-right">
+                <td data-label="Management Actions" class="py-4 px-6 align-middle text-right">
                   <div class="flex gap-2 justify-end">
                     <button @click="openEditModal(res)" class="px-4 py-2 rounded-lg text-xs font-bold bg-gray-50 text-brand-blue border border-gray-300 hover:bg-blue-50 transition-colors">Edit Profile</button>
                     <button @click="handleDeleteAccount(res.id, 'resident')" class="px-4 py-2 rounded-lg text-xs font-bold bg-red-50 text-red-500 border border-red-200 hover:bg-red-100 transition-colors">Archive</button>
@@ -285,12 +285,12 @@ const closeEditModal = () => {
         <h2 class="m-0 mb-6 text-gray-900 text-2xl font-bold">Register New Staff</h2>
         <form @submit.prevent="handleAddStaff" class="flex flex-col gap-5">
           <div>
-            <label class="block mb-2 text-sm text-gray-600 font-bold uppercase tracking-wide">Full Name</label>
-            <input type="text" v-model="newStaff.full_name" required class="w-full p-3 rounded-lg border border-gray-300 bg-gray-50 outline-none focus:ring-2 focus:ring-brand-blue focus:border-brand-blue transition-colors" />
+            <label for="AccountManagement-1" class="block mb-2 text-sm text-gray-600 font-bold uppercase tracking-wide">Full Name</label>
+            <input id="AccountManagement-1" type="text" v-model="newStaff.full_name" required class="w-full p-3 rounded-lg border border-gray-300 bg-gray-50 outline-none focus:ring-2 focus:ring-brand-blue focus:border-brand-blue transition-colors" />
           </div>
           <div>
-            <label class="block mb-2 text-sm text-gray-600 font-bold uppercase tracking-wide">Username</label>
-            <input type="text" v-model="newStaff.username" required class="w-full p-3 rounded-lg border border-gray-300 bg-gray-50 outline-none focus:ring-2 focus:ring-brand-blue focus:border-brand-blue transition-colors" />
+            <label for="AccountManagement-2" class="block mb-2 text-sm text-gray-600 font-bold uppercase tracking-wide">Username</label>
+            <input id="AccountManagement-2" type="text" v-model="newStaff.username" required class="w-full p-3 rounded-lg border border-gray-300 bg-gray-50 outline-none focus:ring-2 focus:ring-brand-blue focus:border-brand-blue transition-colors" />
           </div>
           <div>
             <label class="block mb-2 text-sm text-gray-600 font-bold uppercase tracking-wide">Password</label>
@@ -326,33 +326,33 @@ const closeEditModal = () => {
           
           <template v-if="editModal.type === 'official'">
             <div>
-              <label class="block mb-2 text-xs text-gray-500 font-bold uppercase tracking-wide">Full Name</label>
-              <input type="text" v-model="editModal.full_name" required class="w-full p-3 rounded-lg border border-gray-300 outline-none focus:ring-2 focus:ring-brand-blue text-sm" />
+              <label for="AccountManagement-3" class="block mb-2 text-xs text-gray-500 font-bold uppercase tracking-wide">Full Name</label>
+              <input id="AccountManagement-3" type="text" v-model="editModal.full_name" required class="w-full p-3 rounded-lg border border-gray-300 outline-none focus:ring-2 focus:ring-brand-blue text-sm" />
             </div>
             <div>
-              <label class="block mb-2 text-xs text-gray-500 font-bold uppercase tracking-wide">Username</label>
-              <input type="text" v-model="editModal.username" required class="w-full p-3 rounded-lg border border-gray-300 outline-none focus:ring-2 focus:ring-brand-blue text-sm" />
+              <label for="AccountManagement-4" class="block mb-2 text-xs text-gray-500 font-bold uppercase tracking-wide">Username</label>
+              <input id="AccountManagement-4" type="text" v-model="editModal.username" required class="w-full p-3 rounded-lg border border-gray-300 outline-none focus:ring-2 focus:ring-brand-blue text-sm" />
             </div>
           </template>
 
           <template v-if="editModal.type === 'resident'">
             <div class="flex gap-3">
               <div class="flex-1">
-                <label class="block mb-2 text-xs text-gray-500 font-bold uppercase tracking-wide">First Name</label>
-                <input type="text" v-model="editModal.first_name" required class="w-full p-3 rounded-lg border border-gray-300 outline-none focus:ring-2 focus:ring-brand-blue text-sm" />
+                <label for="AccountManagement-5" class="block mb-2 text-xs text-gray-500 font-bold uppercase tracking-wide">First Name</label>
+                <input id="AccountManagement-5" type="text" v-model="editModal.first_name" required class="w-full p-3 rounded-lg border border-gray-300 outline-none focus:ring-2 focus:ring-brand-blue text-sm" />
               </div>
               <div class="flex-1">
-                <label class="block mb-2 text-xs text-gray-500 font-bold uppercase tracking-wide">Last Name</label>
-                <input type="text" v-model="editModal.last_name" required class="w-full p-3 rounded-lg border border-gray-300 outline-none focus:ring-2 focus:ring-brand-blue text-sm" />
+                <label for="AccountManagement-6" class="block mb-2 text-xs text-gray-500 font-bold uppercase tracking-wide">Last Name</label>
+                <input id="AccountManagement-6" type="text" v-model="editModal.last_name" required class="w-full p-3 rounded-lg border border-gray-300 outline-none focus:ring-2 focus:ring-brand-blue text-sm" />
               </div>
             </div>
             <div>
-              <label class="block mb-2 text-xs text-gray-500 font-bold uppercase tracking-wide">Contact Number</label>
-              <input type="text" v-model="editModal.contact_number" required class="w-full p-3 rounded-lg border border-gray-300 outline-none focus:ring-2 focus:ring-brand-blue text-sm" />
+              <label for="AccountManagement-7" class="block mb-2 text-xs text-gray-500 font-bold uppercase tracking-wide">Contact Number</label>
+              <input id="AccountManagement-7" type="text" v-model="editModal.contact_number" required class="w-full p-3 rounded-lg border border-gray-300 outline-none focus:ring-2 focus:ring-brand-blue text-sm" />
             </div>
             <div>
-              <label class="block mb-2 text-xs text-gray-500 font-bold uppercase tracking-wide">Email Address</label>
-              <input type="email" v-model="editModal.email_address" required class="w-full p-3 rounded-lg border border-gray-300 outline-none focus:ring-2 focus:ring-brand-blue text-sm" />
+              <label for="AccountManagement-8" class="block mb-2 text-xs text-gray-500 font-bold uppercase tracking-wide">Email Address</label>
+              <input id="AccountManagement-8" type="email" v-model="editModal.email_address" required class="w-full p-3 rounded-lg border border-gray-300 outline-none focus:ring-2 focus:ring-brand-blue text-sm" />
             </div>
           </template>
           

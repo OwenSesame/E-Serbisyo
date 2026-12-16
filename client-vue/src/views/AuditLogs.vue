@@ -113,11 +113,11 @@ const openReceipt = (details) => {
 </script>
 
 <template>
-  <div class="flex h-screen bg-brand-gray font-sans overflow-hidden">
+  <div class="portal-shell flex h-screen bg-brand-gray font-sans overflow-hidden">
     
     <AdminSidebar activeMenu="Audit Logs" :badgeCounts="badgeCounts" />
 
-    <div class="flex-1 p-8 overflow-y-auto">
+    <div role="main" class="portal-workspace flex-1 p-8 overflow-y-auto">
       <div class="flex justify-between items-start mb-4">
         <div>
           <h1 class="text-[#0f172a] m-0 text-3xl font-bold">System Audit Logs</h1>
@@ -131,8 +131,8 @@ const openReceipt = (details) => {
       <!-- Filters -->
       <div class="flex flex-wrap items-end gap-4 mb-5 bg-white p-5 rounded-xl shadow-sm border border-gray-100">
         <div class="flex-[2]">
-          <label class="block text-xs font-bold text-gray-500 mb-1">SEARCH ACTIONS, USERS OR ROLES</label>
-          <input 
+          <label for="AuditLogs-1" class="block text-xs font-bold text-gray-500 mb-1">SEARCH ACTIONS, USERS OR ROLES</label>
+          <input id="AuditLogs-1"
             type="text" 
             placeholder="e.g. Privilege Change, Update, or Staff Name..." 
             v-model="searchTerm"
@@ -140,8 +140,8 @@ const openReceipt = (details) => {
           />
         </div>
         <div class="flex-1">
-          <label class="block text-xs font-bold text-gray-500 mb-1">FILTER BY DATE</label>
-          <input 
+          <label for="AuditLogs-2" class="block text-xs font-bold text-gray-500 mb-1">FILTER BY DATE</label>
+          <input id="AuditLogs-2"
             type="date" 
             v-model="dateFilter"
             class="w-full p-2.5 rounded-lg border border-gray-300 focus:outline-none focus:border-brand-blue"
@@ -157,7 +157,7 @@ const openReceipt = (details) => {
       </div>
 
       <!-- Table -->
-      <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+      <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-x-auto">
         <table class="w-full text-left border-collapse table-fixed">
           <colgroup>
             <col class="w-[180px]" />
@@ -167,15 +167,15 @@ const openReceipt = (details) => {
           </colgroup>
           <thead>
             <tr class="bg-gray-50 border-b-2 border-gray-200">
-              <th class="py-4 px-5 text-gray-500 text-xs font-bold">TIMESTAMP</th>
-              <th class="py-4 px-5 text-gray-500 text-xs font-bold">USER</th>
-              <th class="py-4 px-5 text-gray-500 text-xs font-bold">ACTION</th>
-              <th class="py-4 px-5 text-gray-500 text-xs font-bold">DETAILS</th>
+              <th scope="col" class="py-4 px-5 text-gray-500 text-xs font-bold">TIMESTAMP</th>
+              <th scope="col" class="py-4 px-5 text-gray-500 text-xs font-bold">USER</th>
+              <th scope="col" class="py-4 px-5 text-gray-500 text-xs font-bold">ACTION</th>
+              <th scope="col" class="py-4 px-5 text-gray-500 text-xs font-bold">DETAILS</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="log in filteredLogs" :key="log.log_id" class="border-b border-gray-50 hover:bg-gray-50/50">
-              <td class="py-4 px-5 align-top">
+              <td data-label="TIMESTAMP" class="py-4 px-5 align-top">
                 <span class="block font-semibold text-gray-700">
                   {{ new Date(log.timestamp).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) }}
                 </span>
@@ -183,14 +183,14 @@ const openReceipt = (details) => {
                   {{ new Date(log.timestamp).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) }}
                 </span>
               </td>
-              <td class="py-4 px-5 align-top font-bold text-sm text-gray-800">
+              <td data-label="USER" class="py-4 px-5 align-top font-bold text-sm text-gray-800">
                 <span class="block break-words">{{ log.user_name || 'Unverified' }}</span>
                 <span v-if="log.user_role && log.user_role !== 'System'"
                       class="mt-1 inline-block rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
                   {{ log.user_role }}
                 </span>
               </td>
-              <td class="py-4 px-5 align-top">
+              <td data-label="ACTION" class="py-4 px-5 align-top">
                 <span :class="[
                   'px-2.5 py-1 rounded-[4px] text-[11px] font-bold whitespace-nowrap',
                   securityActions.has(log.action_type) ? (log.action_type === 'Document Preview' ? 'bg-blue-100 text-blue-800' : 'bg-red-100 text-red-800') :
@@ -201,7 +201,7 @@ const openReceipt = (details) => {
                   {{ log.action_type }}
                 </span>
               </td>
-              <td class="py-4 px-5 align-top text-gray-600 text-sm leading-relaxed break-words">
+              <td data-label="DETAILS" class="py-4 px-5 align-top text-gray-600 text-sm leading-relaxed break-words">
                 {{ log.details }}
                 <div v-if="log.action_type === 'Payment & OR Generated' && log.details?.includes('OR #')" class="mt-2.5">
                   <button 

@@ -24,7 +24,7 @@ function logout() {
   </nav>
 </template>
 <style scoped>
-.resident-nav { position: sticky; top: 0; display: flex; flex-direction: column; flex: 0 0 clamp(11rem,19vw,16rem); height: 100dvh; padding: 1.1rem .65rem; background: #102d46; color: #eef4fa; z-index: 10; }
+.resident-nav { position: sticky; top: 0; display: flex; flex-direction: column; flex: 0 0 clamp(11rem,19vw,16rem); height: 100dvh; overflow-y: auto; padding: 1.1rem .65rem; background: #102d46; color: #eef4fa; z-index: 10; }
 .nav-brand,.resident-nav a,.resident-nav button { display: flex; align-items: center; gap: .7rem; }
 .nav-brand { padding: .65rem; margin-bottom: 2rem; }
 .resident-nav a,.resident-nav button { padding: .85rem; border-radius: .5rem; font-size: .92rem; font-weight: 600; cursor: pointer; }
@@ -35,6 +35,6 @@ function logout() {
 @media(max-width: 767px) {
   .resident-nav { position: fixed; inset: auto 0 0; flex-direction: row; height: auto; padding: .25rem .25rem calc(.25rem + env(safe-area-inset-bottom)); }
   .nav-brand { display: none; }
-  .resident-nav a,.resident-nav button { flex: 1; flex-direction: column; justify-content: center; gap: .25rem; padding: .25rem; min-height: 52px; font-size: .7rem; line-height: 1.2; text-align: center; margin: 0; }
+  .resident-nav a,.resident-nav button { flex: 1; min-width: 0; overflow-wrap: anywhere; flex-direction: column; justify-content: center; gap: .25rem; padding: .25rem; min-height: 52px; font-size: .7rem; line-height: 1.2; text-align: center; margin: 0; }
 }
 </style>
