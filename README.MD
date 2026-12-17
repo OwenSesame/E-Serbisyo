@@ -55,7 +55,7 @@ For existing installations see [Phase 1 migration, backup and verification](data
 
 For unattended startup and moving the public site to a staff PC, follow [Windows server handover](STAFF-PC.md). Use only one website launcher per computer.
 
-Run [`install_dependencies.bat`](install_dependencies.bat) to install both backend and frontend dependencies (and generate `server/.env` from `server/.env.example` if missing). Then configure `server/.env` with your MySQL credentials and `JWT_SECRET`, and run [`start.bat`](start.bat) to build the frontend and launch the app.
+Run [`install_dependencies.bat`](install_dependencies.bat) to install both backend and frontend dependencies and generate `server/.env` from the example if missing. Configure the database and application secrets. For a manual development launch without Task Scheduler use [manual-launch.bat](manual-launch.bat). On the installed staff server use [start.bat](start.bat) and [stop.bat](stop.bat).
 
 ### 3. Manual Setup
 

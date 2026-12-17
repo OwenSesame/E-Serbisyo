@@ -2,7 +2,11 @@
 
 ## Daily use
 
-Turn on the designated server PC. Keep it powered, connected to the internet and awake during service hours. Open https://fortune-eserbisyo.ragetech.dev from any authorized device. Do not run start.bat, start another MySQL instance or open a second tunnel. A Windows administrator handles the one-time setup below.
+Turn on the server PC. The website starts automatically. Keep it awake and online during service hours. Open https://fortune-eserbisyo.ragetech.dev on the client devices.
+
+On the server PC, the registered operator can double-click **stop.bat** and press **Y** after staff finish their work. Press **N** to cancel. Double-click **start.bat** to resume service. Wait for the status message before closing the window. Starting twice is safe. Stopping leaves the next Windows boot enabled. Leave the database and tunnel running.
+
+Keep both files beside website-control.ps1. Use shortcuts if you want them on the desktop. On an existing installation an administrator can run grant-website-control.ps1 once to allow the registered task account to operate the website. The new installer does this automatically. These controls use port 5000. Reserve manual-launch.bat for development PCs without a scheduled server.
 
 ## Stop or resume the website
 

@@ -37,3 +37,4 @@ if ($InstallXamppBoot) {
 }
 $action = New-ScheduledTaskAction -Execute $node -WorkingDirectory $server -Argument 'boot.mjs'
 Register-FortuneBootTask $site $action
+& "$PSScriptRoot\grant-website-control.ps1"
