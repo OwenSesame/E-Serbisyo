@@ -53,6 +53,8 @@ For existing installations see [Phase 1 migration, backup and verification](data
 
 ### 2. Quick Setup (Windows)
 
+For unattended startup and moving the public site to a staff PC, follow [Windows server handover](STAFF-PC.md). Use only one website launcher per computer.
+
 Run [`install_dependencies.bat`](install_dependencies.bat) to install both backend and frontend dependencies (and generate `server/.env` from `server/.env.example` if missing). Then configure `server/.env` with your MySQL credentials and `JWT_SECRET`, and run [`start.bat`](start.bat) to build the frontend and launch the app.
 
 ### 3. Manual Setup
